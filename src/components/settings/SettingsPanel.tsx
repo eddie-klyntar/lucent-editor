@@ -5,10 +5,18 @@ import { useUiStore } from "../../state/uiStore";
 import { THEMES } from "../../themes/themes";
 import { STYLES } from "../../styles/styles";
 import { Field, SelectRow, Slider, Toggle } from "../common/controls";
-import { EOL_OPTIONS, FONT_STACKS, SUPPORTED_ENCODINGS } from "../../constants";
+import { EOL_OPTIONS, SUPPORTED_ENCODINGS } from "../../constants";
 import { backend } from "../../services/backend";
 import type { AppInfo, Eol } from "../../types";
 import { rgba } from "../../utils/contrast";
+
+function fontFamilyName(stack: string): string {
+  return stack.split(",")[0]?.trim().replace(/^["']|["']$/g, "") ?? "Cascadia Code";
+}
+
+function fontFamilyStack(name: string): string {
+  return `${JSON.stringify(name)}, "Cascadia Code", Consolas, monospace`;
+}
 
 const SECTIONS = [
   { id: "appearance", label: "Appearance" },
@@ -29,8 +37,25 @@ export function SettingsPanel() {
   const { settings, update, resetAppearance } = useSettingsStore();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [newExclude, setNewExclude] = useState("");
+  const [installedFonts, setInstalledFonts] = useState<string[]>([]);
+  const [fontInput, setFontInput] = useState(() => fontFamilyName(settings.fontFamily));
 
   useEffect(() => { if (open && section === "about") void backend.getAppInfo().then(setInfo); }, [open, section]);
+  useEffect(() => {
+    if (!open || section !== "editor") return;
+    let cancelled = false;
+    void backend.listInstalledFonts().then((fonts) => {
+      if (!cancelled) setInstalledFonts([...new Set(fonts)].sort((a, b) => a.localeCompare(b)));
+    }).catch(() => {
+      if (!cancelled) setInstalledFonts(["Cascadia Code", "Cascadia Mono", "Consolas", "Courier New"]);
+    });
+    return () => { cancelled = true; };
+  }, [open, section]);
+  useEffect(() => { setFontInput(fontFamilyName(settings.fontFamily)); }, [settings.fontFamily]);
+  const applyFont = () => {
+    const name = fontInput.trim();
+    if (name) update({ fontFamily: fontFamilyStack(name) });
+  };
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSettings(false); };
@@ -92,7 +117,27 @@ export function SettingsPanel() {
 
             {section === "editor" ? (
               <>
-                <SelectRow label="Font family" value={settings.fontFamily} options={FONT_STACKS.map((f) => ({ value: f.value, label: f.label }))} onChange={(v) => update({ fontFamily: v })} />
+                <Field label="Font family" hint="Choose an installed Windows font from the suggestions, or type its exact family name.">
+                  <div className="font-family-control">
+                    <input
+                      className="font-family-input"
+                      list="lucent-installed-fonts"
+                      value={fontInput}
+                      aria-label="Editor font family"
+                      placeholder="e.g. Cascadia Code, Consolas, JetBrains Mono…"
+                      onChange={(e) => setFontInput(e.target.value)}
+                      onBlur={applyFont}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); applyFont(); } }}
+                    />
+                    <datalist id="lucent-installed-fonts">
+                      {installedFonts.map((font) => <option key={font} value={font} />)}
+                    </datalist>
+                    <button type="button" className="btn" onClick={applyFont}>Apply</button>
+                  </div>
+                  <div className="font-family-preview" style={{ fontFamily: settings.fontFamily }}>
+                    The quick brown fox · 0123456789 · {} [] ()
+                  </div>
+                </Field>
                 <Slider label="Font size" value={settings.fontSize} min={8} max={32} step={1} onChange={(v) => update({ fontSize: v })} format={(v) => `${v}px`} />
                 <Slider label="Line height" value={settings.lineHeight} min={1} max={2.4} step={0.05} onChange={(v) => update({ lineHeight: v })} format={(v) => v.toFixed(2)} />
                 <Slider label="Tab width" value={settings.tabWidth} min={1} max={8} step={1} onChange={(v) => update({ tabWidth: v })} />
