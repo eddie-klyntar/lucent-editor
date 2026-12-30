@@ -10,6 +10,7 @@ import { useSettingsStore } from "./settingsStore";
 import { fileName, extOf } from "../utils/format";
 import { errKind, errMessage } from "../utils/errors";
 import { uid } from "../utils/uid";
+import { clearCachedEditorState } from "../editor/stateCache";
 
 interface DocsState {
   docs: DocState[];
@@ -158,6 +159,7 @@ export const useDocsStore = create<DocsState>((set, get) => ({
     let nextActive = activeId;
     if (activeId === id) nextActive = next[Math.min(idx, next.length - 1)]?.id ?? null;
     set({ docs: next, activeId: nextActive });
+    clearCachedEditorState(id);
     void backend.discardRecovery(id).catch(() => {});
   },
 
