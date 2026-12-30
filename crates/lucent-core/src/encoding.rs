@@ -33,6 +33,8 @@ pub const SUPPORTED_ENCODINGS: &[(&str, &str)] = &[
 #[derive(Clone, Copy)]
 pub enum Enc {
     Rs(&'static Encoding),
+    Utf16Le,
+    Utf16Be,
     Utf32Le,
     Utf32Be,
 }
@@ -40,6 +42,8 @@ pub enum Enc {
 pub fn resolve(label: &str) -> Option<Enc> {
     let l = label.trim().to_ascii_lowercase();
     match l.as_str() {
+        "utf-16le" | "utf-16 le" => Some(Enc::Utf16Le),
+        "utf-16be" | "utf-16 be" => Some(Enc::Utf16Be),
         "utf-32le" | "utf-32 le" => Some(Enc::Utf32Le),
         "utf-32be" | "utf-32 be" => Some(Enc::Utf32Be),
         _ => Encoding::for_label(l.as_bytes()).map(Enc::Rs),
@@ -50,6 +54,8 @@ pub fn resolve(label: &str) -> Option<Enc> {
 pub fn canonical_label(enc: Enc) -> String {
     match enc {
         Enc::Rs(e) => e.name().to_ascii_lowercase(),
+        Enc::Utf16Le => "utf-16le".into(),
+        Enc::Utf16Be => "utf-16be".into(),
         Enc::Utf32Le => "utf-32le".into(),
         Enc::Utf32Be => "utf-32be".into(),
     }
@@ -139,6 +145,39 @@ pub struct Decoded {
     pub exact: bool,
 }
 
+fn utf16_decode(bytes: &[u8], le: bool) -> (String, bool) {
+    let even_len = bytes.len() & !1;
+    let units = bytes[..even_len].chunks_exact(2).map(|chunk| {
+        let pair = [chunk[0], chunk[1]];
+        if le { u16::from_le_bytes(pair) } else { u16::from_be_bytes(pair) }
+    });
+
+    let mut text = String::new();
+    let mut bad = bytes.len() % 2 != 0;
+    for decoded in char::decode_utf16(units) {
+        match decoded {
+            Ok(ch) => text.push(ch),
+            Err(_) => {
+                text.push('\u{FFFD}');
+                bad = true;
+            }
+        }
+    }
+    if bytes.len() % 2 != 0 {
+        text.push('\u{FFFD}');
+    }
+    (text, bad)
+}
+
+fn utf16_encode(text: &str, le: bool) -> Vec<u8> {
+    let mut out = Vec::with_capacity(text.len().saturating_mul(2));
+    for unit in text.encode_utf16() {
+        let bytes = if le { unit.to_le_bytes() } else { unit.to_be_bytes() };
+        out.extend_from_slice(&bytes);
+    }
+    out
+}
+
 fn utf32_decode(bytes: &[u8], le: bool) -> (String, bool) {
     let mut out = String::new();
     let mut bad = bytes.len() % 4 != 0;
@@ -174,13 +213,34 @@ pub fn decode_bytes(bytes: &[u8], label: &str) -> Result<Decoded, LucentError> {
             Ok(t) => Ok(Decoded { text: t.to_owned(), had_errors: false, exact: true }),
             Err(_) => Ok(Decoded { text: String::from_utf8_lossy(body).into_owned(), had_errors: true, exact: false }),
         },
+        Enc::Utf16Le | Enc::Utf16Be => {
+            let (text, bad) = utf16_decode(body, matches!(enc, Enc::Utf16Le));
+            Ok(Decoded { text, had_errors: bad, exact: !bad })
+        }
         Enc::Utf32Le | Enc::Utf32Be => {
             let (text, bad) = utf32_decode(body, matches!(enc, Enc::Utf32Le));
             Ok(Decoded { text, had_errors: bad, exact: !bad })
         }
         Enc::Rs(e) => {
-            let (cow, had_errors) = e.decode_without_bom_handling(body);
-            let text = cow.into_owned();
+            let (cow, decoder_errors) = e.decode_without_bom_handling(body);
+            let mut text = cow.into_owned();
+
+            // WHATWG/encoding_rs preserves the five undefined Windows-1252
+            // byte positions as C1 controls. LUCENT treats these as malformed
+            // input and surfaces replacement characters instead.
+            let mut undefined_bytes = false;
+            if canon == "windows-1252" {
+                text = text.chars().map(|ch| {
+                    if matches!(ch as u32, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D) {
+                        undefined_bytes = true;
+                        '\u{FFFD}'
+                    } else {
+                        ch
+                    }
+                }).collect();
+            }
+
+            let had_errors = decoder_errors || undefined_bytes;
             let exact = if had_errors { false } else {
                 let (re, _, unmapped) = e.encode(&text);
                 let re = strip_bom(&re, &canon);
@@ -201,6 +261,8 @@ pub fn encode_text(lf_text: &str, label: &str, bom: bool, eol: LineEnding) -> Re
     if bom { out.extend_from_slice(bom_bytes(&canon)); }
     match enc {
         Enc::Rs(e) if e == encoding_rs::UTF_8 => out.extend_from_slice(text.as_bytes()),
+        Enc::Utf16Le => out.extend_from_slice(&utf16_encode(&text, true)),
+        Enc::Utf16Be => out.extend_from_slice(&utf16_encode(&text, false)),
         Enc::Utf32Le => out.extend_from_slice(&utf32_encode(&text, true)),
         Enc::Utf32Be => out.extend_from_slice(&utf32_encode(&text, false)),
         Enc::Rs(e) => {
