@@ -120,8 +120,8 @@ export function buildThemeVars(theme: ThemeDef, opts: { opacity: number; highCon
     "--warning": rgba(theme.dark ? "#E8B44C" : "#9A6B15"),
     "--success": rgba(theme.dark ? "#4CC38A" : "#1F7A4D"),
     "--info": rgba(theme.accent),
-    "--shadow": theme.dark ? "rgba(0,0,0,0.5)" : "rgba(30,40,60,0.18)",
-    "--scrim": theme.dark ? "rgba(4,6,10,0.55)" : "rgba(40,50,70,0.35)",
+    "--shadow": theme.dark ? rgba("#000000", 0.5) : rgba("#1E283C", 0.18),
+    "--scrim": theme.dark ? rgba("#04060A", 0.55) : rgba("#283246", 0.35),
   };
   (Object.keys(theme.syntax) as SynRole[]).forEach((role) => {
     let c = theme.syntax[role];
