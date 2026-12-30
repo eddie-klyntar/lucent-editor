@@ -15,7 +15,7 @@ export interface ExtensionOpts {
   settings: Settings;
   languageId: string;
   readOnly: boolean;
-  onUpdate: (content: string) => void;
+  onUpdate: () => void;
 }
 
 export function buildExtensions(o: ExtensionOpts, language: Extension | null = null): Extension[] {
@@ -33,7 +33,7 @@ export function buildExtensions(o: ExtensionOpts, language: Extension | null = n
     search({ top: true }),
     keymap.of([...(o.languageId === "plain" ? [{ key: "Enter", run: insertNewline }] : []), ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
     EditorView.updateListener.of((u) => {
-      if (u.docChanged) o.onUpdate(u.state.doc.toString());
+      if (u.docChanged) o.onUpdate();
     }),
     EditorState.readOnly.of(o.readOnly),
     placeholder("Start typing…"),
