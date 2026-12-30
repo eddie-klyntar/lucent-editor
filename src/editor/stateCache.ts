@@ -2,8 +2,10 @@ import type { EditorState } from "@codemirror/state";
 
 const cachedStates = new Map<string, EditorState>();
 
-export function getCachedEditorState(id: string): EditorState | null {
-  return cachedStates.get(id) ?? null;
+export function takeCachedEditorState(id: string): EditorState | null {
+  const state = cachedStates.get(id) ?? null;
+  cachedStates.delete(id);
+  return state;
 }
 
 export function setCachedEditorState(id: string, state: EditorState): void {
