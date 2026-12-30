@@ -1,5 +1,5 @@
 import {
-  Command, FilePlus2, FolderOpen, PanelLeft, Save, SaveAll, Search, Settings2, Type, WrapText, Focus,
+  Command, FilePlus2, FolderOpen, PanelLeft, Save, SaveAll, Search, Settings2, Type, WrapText, Focus, ListOrdered,
 } from "lucide-react";
 import { IconButton } from "../common/controls";
 import { useDocsStore } from "../../state/docsStore";
@@ -12,6 +12,7 @@ import { editorBridge } from "../../editor/bridge";
 export function Toolbar() {
   const style = useSettingsStore((s) => getStyle(s.settings.style));
   const wrap = useSettingsStore((s) => s.settings.wordWrap);
+  const lineNumbers = useSettingsStore((s) => s.settings.lineNumbers);
   const updateSettings = useSettingsStore((s) => s.update);
   const explorerVisible = useUiStore((s) => s.explorerVisible);
   const setExplorer = useUiStore((s) => s.setExplorer);
@@ -43,6 +44,7 @@ export function Toolbar() {
       </div>
       <div className="toolbar-spacer" />
       <div className="toolbar-group">
+        <IconButton title="Toggle line numbers" active={lineNumbers} onClick={() => updateSettings({ lineNumbers: !lineNumbers })}><ListOrdered size={16} /></IconButton>
         <IconButton title="Toggle word wrap" active={wrap} onClick={() => updateSettings({ wordWrap: !wrap })}><WrapText size={16} /></IconButton>
         <IconButton title="Toggle explorer" active={explorerVisible && style.flags.explorerAllowed} disabled={!style.flags.explorerAllowed} onClick={() => setExplorer(!explorerVisible)}><Type size={16} className="hidden" /><PanelLeft size={16} /></IconButton>
         <IconButton title="Focus mode" onClick={() => updateSettings({ style: "focus" })}><Focus size={16} /></IconButton>
