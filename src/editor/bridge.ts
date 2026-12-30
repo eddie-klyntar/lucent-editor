@@ -36,8 +36,8 @@ export const editorBridge = {
     const n = Math.min(Math.max(1, Math.floor(line)), total);
     const pos = view.state.doc.line(n).from;
     view.dispatch({
-      selection: EditorSelection.cursor(pos),
-      scroll: EV.scrollIntoView(pos, { y: "center" }),
+      selection: EditorSelection.single(pos),
+      effects: EV.scrollIntoView(pos, { y: "center" }),
     });
     view.focus();
   },

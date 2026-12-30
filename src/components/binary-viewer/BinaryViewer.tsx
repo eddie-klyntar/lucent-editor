@@ -8,7 +8,6 @@ import { BINARY_PAGE_LEN } from "../../constants";
 import { asciiChar, byteHex, bytesToAscii, bytesToHex, chunkRows, formatOffset, parseHexNeedle, asciiNeedle, parseOffset } from "../../utils/hex";
 import { formatBytes } from "../../utils/format";
 import { errMessage } from "../../utils/errors";
-import { uid } from "../../utils/uid";
 
 export function BinaryViewer({ doc }: { doc: BinaryDocState }) {
   const [offset, setOffset] = useState(0);

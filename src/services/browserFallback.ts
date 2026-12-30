@@ -24,8 +24,8 @@ function seed(path: string, text: string) {
   files.set(path, { path, bytes: enc.encode(text), mtime: Date.now() });
 }
 seed("C:\\Demo\\welcome.md",
-  "# LUCENT browser preview\n\nThis is a **sample** document for the browser preview.\nConnect the Tauri shell to edit real files.\n\n- Open, edit, save, and close tabs\n- Try the command palette (Ctrl+Shift+P)\n- Switch themes and styles in Settings\n");
-seed("C:\\Demo\\config.json", '{\n  "name": "lucent",\n  "preview": true,\n  "thresholds": { "fullEditMb": 8, "largeEditMb": 64 }\n}\n');
+  "# LUCENT browser preview\\n\\nThis is a **sample** document for the browser preview.\\nConnect the Tauri shell to edit real files.\\n\\n- Open, edit, save, and close tabs\\n- Try the command palette (Ctrl+Shift+P)\\n- Switch themes and styles in Settings\\n");
+seed("C:\\Demo\\config.json", '{\\n  "name": "lucent",\\n  "preview": true,\\n  "thresholds": { "fullEditMb": 8, "largeEditMb": 64 }\\n}\\n');
 seed("C:\\Demo\\sample.bin", "");
 files.get("C:\\Demo\\sample.bin")!.bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
 
@@ -35,7 +35,7 @@ function textPayload(f: VFile, large = false): TextDocPayload {
   const text = new TextDecoder("utf-8").decode(f.bytes);
   return {
     content: text, encoding: "utf-8", bom: false, confidence: "validated", exact: true,
-    lineEnding: text.includes("\r\n") ? "crlf" : "lf", mixedEol: false, meta: meta(f), large,
+    lineEnding: text.includes("\\r\\n") ? "crlf" : "lf", mixedEol: false, meta: meta(f), large,
   };
 }
 
@@ -51,7 +51,7 @@ export const browserBackend = {
     const isBin = f.bytes.some((b) => b === 0);
     return isBin
       ? { meta: meta(f), kind: "binary", hint: "PNG image" }
-      : { meta: meta(f), kind: "text", ...textPayload(f) };
+      : { kind: "text", ...textPayload(f) };
   },
   async openFile(path: string, _allowLarge: boolean): Promise<OpenOutcome> {
     const f = files.get(path);

@@ -8,7 +8,7 @@ export function TitleBar() {
   const workspace = useUiStore((s) => s.workspace);
   const native = isTauri();
   const title = active
-    ? `${active.dirty && active.kind === "text" ? "● " : ""}${active.name}`
+    ? `${active.kind === "text" && active.dirty ? "● " : ""}${active.name}`
     : "LUCENT";
   const sub = active?.path ?? workspace ?? "Universal Text & Binary Editor";
 

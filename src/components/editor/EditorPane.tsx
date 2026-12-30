@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { EditorState } from "@codemirror/state";
+import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { TextDocState } from "../../types";
 import { useDocsStore } from "../../state/docsStore";
@@ -40,7 +40,7 @@ export function EditorPane({ doc }: { doc: TextDocState }) {
       onUpdate: (content) => updateContent(doc.id, content),
     });
     const state = cached
-      ? cached.reconfigure(extensions)
+      ? cached.update({ effects: StateEffect.reconfigure.of(extensions) }).state
       : EditorState.create({ doc: contentRef.current, extensions });
 
     const view = new EditorView({ state, parent: el });
@@ -66,7 +66,7 @@ export function EditorPane({ doc }: { doc: TextDocState }) {
       doc, settings, languageId, readOnly,
       onUpdate: (content) => updateContent(doc.id, content),
     });
-    view.dispatch({ effects: EditorView.reconfigure.of(extensions) });
+    view.dispatch({ effects: StateEffect.reconfigure.of(extensions) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings, languageId, readOnly, doc.large]);
 
