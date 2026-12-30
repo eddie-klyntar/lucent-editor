@@ -23,15 +23,22 @@ import { errMessage } from "../utils/errors";
 import { Minimize2 } from "lucide-react";
 
 export function App() {
-  const docs = useDocsStore((s) => s.docs);
   const activeId = useDocsStore((s) => s.activeId);
+  const activeKind = useDocsStore((s) => s.docs.find((d) => d.id === s.activeId)?.kind ?? null);
+  const binaryDoc = useDocsStore((s) => {
+    const d = s.docs.find((item) => item.id === s.activeId);
+    return d?.kind === "binary" ? d : null;
+  });
+  const pagedDoc = useDocsStore((s) => {
+    const d = s.docs.find((item) => item.id === s.activeId);
+    return d?.kind === "paged" ? d : null;
+  });
   const settings = useSettingsStore((s) => s.settings);
   const loaded = useSettingsStore((s) => s.loaded);
   const explorerVisible = useUiStore((s) => s.explorerVisible);
   const workspace = useUiStore((s) => s.workspace);
   const busy = useUiStore((s) => s.busy);
   const style = getStyle(settings.style);
-  const active = docs.find((d) => d.id === activeId) ?? null;
 
   // Bootstrap: settings, session, recovery.
   useEffect(() => {
@@ -183,10 +190,10 @@ export function App() {
       <div className="workspace">
         {showExplorer ? <Explorer /> : null}
         <main className="workspace-main">
-          {active === null ? <Welcome /> : null}
-          {active?.kind === "text" ? <EditorPane key={active.id} doc={active} /> : null}
-          {active?.kind === "binary" ? <BinaryViewer key={active.id} doc={active} /> : null}
-          {active?.kind === "paged" ? <PagedTextViewer key={active.id} doc={active} /> : null}
+          {activeKind === null ? <Welcome /> : null}
+          {activeKind === "text" && activeId ? <EditorPane key={activeId} docId={activeId} /> : null}
+          {binaryDoc ? <BinaryViewer key={binaryDoc.id} doc={binaryDoc} /> : null}
+          {pagedDoc ? <PagedTextViewer key={pagedDoc.id} doc={pagedDoc} /> : null}
         </main>
       </div>
       {style.flags.status ? <StatusBar /> : null}
