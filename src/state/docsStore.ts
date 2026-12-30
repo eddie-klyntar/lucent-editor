@@ -11,6 +11,7 @@ import { fileName, extOf } from "../utils/format";
 import { errKind, errMessage } from "../utils/errors";
 import { uid } from "../utils/uid";
 import { clearCachedEditorState } from "../editor/stateCache";
+import { editorBridge } from "../editor/bridge";
 
 interface DocsState {
   docs: DocState[];
@@ -28,6 +29,7 @@ interface DocsState {
   requestClose(id: string): Promise<void>;
   close(id: string): void;
   closeAll(): Promise<void>;
+  markDirty(id: string): void;
   updateContent(id: string, content: string): void;
   setEol(id: string, eol: Eol): void;
   setBom(id: string, bom: boolean): void;
@@ -167,6 +169,16 @@ export const useDocsStore = create<DocsState>((set, get) => ({
     for (const d of [...get().docs]) await get().requestClose(d.id);
   },
 
+  markDirty: (id) => {
+    const current = get().docs.find((d) => d.id === id);
+    if (!current || current.kind !== "text" || current.dirty) return;
+    set((state) => ({
+      docs: state.docs.map((d) => d.id === id && d.kind === "text"
+        ? { ...d, dirty: true, externalChanged: false }
+        : d),
+    }));
+  },
+
   updateContent: (id, content) => {
     set((st) => ({
       docs: st.docs.map((d) =>
@@ -258,8 +270,13 @@ export const useDocsStore = create<DocsState>((set, get) => ({
 }));
 
 async function doSave(id: string, path: string, force: boolean, encodingOverride?: string): Promise<boolean> {
-  const st = useDocsStore.getState();
-  const d = st.textDoc(id);
+  const store = useDocsStore.getState();
+  const liveContent = editorBridge.getContent(id);
+  if (liveContent !== null) {
+    const latest = useDocsStore.getState().textDoc(id);
+    if (latest && latest.content !== liveContent) useDocsStore.getState().updateContent(id, liveContent);
+  }
+  const d = useDocsStore.getState().textDoc(id);
   if (!d) return false;
   const encoding = encodingOverride ?? d.encoding;
   try {
