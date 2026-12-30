@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import type { Extension } from "@codemirror/state";
 import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import type { TextDocState } from "../../types";
 import { useDocsStore } from "../../state/docsStore";
 import { useSettingsStore } from "../../state/settingsStore";
 import { buildExtensions } from "../../editor/extensions";
 import { detectLanguage, languageExtension } from "../../editor/languages";
 import { editorBridge } from "../../editor/bridge";
-import { getCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
+import { takeCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
 
 export function EditorPane({ docId }: { docId: string }) {
   const doc = useDocsStore((s) => {
@@ -49,7 +48,7 @@ export function EditorPane({ docId }: { docId: string }) {
     if (!el || !doc) return;
     docIdRef.current = doc.id;
 
-    const cached = getCachedEditorState(doc.id);
+    const cached = takeCachedEditorState(doc.id);
     const extensions = buildExtensions({
       doc, settings, languageId, readOnly,
       onUpdate: (content) => updateContent(doc.id, content),
@@ -111,8 +110,4 @@ export function EditorPane({ docId }: { docId: string }) {
       <div className="editor-host" ref={host} />
     </div>
   );
-}
-
-export function clearEditorCache(id: string) {
-  useDocsStore.getState().close(id);
 }
