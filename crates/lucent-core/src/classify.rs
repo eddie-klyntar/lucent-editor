@@ -121,6 +121,12 @@ pub fn classify_sample(sample: &[u8], at_eof: bool) -> Classification {
 
     // 3) UTF-8 validation (tolerate an incomplete trailing sequence mid-file).
     let utf8_result = std::str::from_utf8(sample);
+    // An incomplete trailing UTF-8 sequence is acceptable only when the
+    // sample ends before the file does. At EOF it is malformed input and
+    // must not be reclassified as a legacy single-byte encoding.
+    if at_eof && matches!(&utf8_result, Err(e) if e.error_len().is_none()) {
+        return Classification::Binary { hint };
+    }
     let valid_utf8 = match utf8_result {
         Ok(_) => true,
         Err(e) => !at_eof && e.error_len().is_none() && e.valid_up_to() > 0,
