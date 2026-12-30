@@ -17,6 +17,11 @@ export const backend = {
   getAppInfo(): Promise<AppInfo> {
     return isTauri() ? invoke("get_app_info") : browserBackend.getAppInfo();
   },
+  listInstalledFonts(): Promise<string[]> {
+    return isTauri()
+      ? invoke("list_installed_fonts")
+      : Promise.resolve(["Cascadia Code", "Cascadia Mono", "Consolas", "Courier New", "Lucida Console"]);
+  },
   inspectFile(path: string): Promise<Inspection> {
     return isTauri() ? invoke("inspect_file", { path }) : browserBackend.inspectFile(path);
   },
