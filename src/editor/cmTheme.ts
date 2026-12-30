@@ -1,0 +1,86 @@
+import { EditorView } from "@codemirror/view";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { tags } from "@lezer/highlight";
+
+export const lucentEditorTheme = EditorView.theme({
+  "&": {
+    backgroundColor: "var(--editor)",
+    color: "var(--text)",
+    fontSize: "var(--font-size-editor)",
+    fontFamily: "var(--font-editor)",
+    height: "100%",
+  },
+  ".cm-content": { lineHeight: "var(--line-height-editor)", caretColor: "var(--cursor)", padding: "10px 0 40vh" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--cursor)", borderLeftWidth: "2px" },
+  "&.cm-focused": { outline: "none" },
+  ".cm-scroller": { fontFamily: "inherit", overflow: "auto" },
+  ".cm-gutters": {
+    backgroundColor: "transparent", color: "var(--muted)", border: "none",
+    borderRight: "1px solid var(--border)", fontSize: "calc(var(--font-size-editor) - 1px)",
+  },
+  ".cm-activeLine": { backgroundColor: "var(--line-hl)" },
+  ".cm-activeLineGutter": { backgroundColor: "var(--line-hl)", color: "var(--text)" },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
+    backgroundColor: "var(--selection) !important",
+  },
+  ".cm-selectionMatch": { backgroundColor: "var(--search)" },
+  ".cm-searchMatch": { backgroundColor: "var(--search)", outline: "1px solid var(--border)" },
+  ".cm-searchMatch.cm-searchMatch-selected": { backgroundColor: "var(--search-current)" },
+  ".cm-panels": { backgroundColor: "var(--glass-strong)", color: "var(--text)", borderBottom: "1px solid var(--border)" },
+  ".cm-panels.cm-panels-top": { borderBottom: "1px solid var(--border)" },
+  ".cm-search": { fontFamily: "var(--font-ui)", fontSize: "12px" },
+  ".cm-search input, .cm-search button": {
+    background: "var(--hover)", color: "var(--text)", border: "1px solid var(--border)",
+    borderRadius: "6px", padding: "3px 8px",
+  },
+  ".cm-search button:hover": { background: "var(--active-tab)" },
+  ".cm-search label": { color: "var(--muted)" },
+  ".cm-foldGutter .cm-gutterElement": { color: "var(--muted)", cursor: "pointer" },
+  ".cm-matchingBracket": { backgroundColor: "var(--selection)", outline: "1px solid var(--border-strong)" },
+  ".cm-nonmatchingBracket": { backgroundColor: "rgba(255,107,107,0.25)" },
+  ".cm-tooltip": {
+    backgroundColor: "var(--glass-strong)", color: "var(--text)",
+    border: "1px solid var(--border)", borderRadius: "8px",
+  },
+  ".cm-placeholder": { color: "var(--muted)", fontStyle: "italic" },
+  ".cm-specialChar": { color: "var(--warning)" },
+});
+
+const highlight = HighlightStyle.define([
+  { tag: tags.keyword, color: "var(--syn-keyword)" },
+  { tag: tags.controlKeyword, color: "var(--syn-keyword)" },
+  { tag: tags.moduleKeyword, color: "var(--syn-keyword)" },
+  { tag: tags.operatorKeyword, color: "var(--syn-operator)" },
+  { tag: tags.string, color: "var(--syn-string)" },
+  { tag: tags.special(tags.string), color: "var(--syn-string)" },
+  { tag: tags.number, color: "var(--syn-number)" },
+  { tag: tags.integer, color: "var(--syn-number)" },
+  { tag: tags.float, color: "var(--syn-number)" },
+  { tag: tags.bool, color: "var(--syn-constant)" },
+  { tag: tags.null, color: "var(--syn-constant)" },
+  { tag: tags.atom, color: "var(--syn-constant)" },
+  { tag: tags.comment, color: "var(--syn-comment)", fontStyle: "italic" },
+  { tag: tags.lineComment, color: "var(--syn-comment)", fontStyle: "italic" },
+  { tag: tags.blockComment, color: "var(--syn-comment)", fontStyle: "italic" },
+  { tag: tags.function(tags.variableName), color: "var(--syn-function)" },
+  { tag: tags.function(tags.propertyName), color: "var(--syn-function)" },
+  { tag: tags.definition(tags.variableName), color: "var(--syn-variable)" },
+  { tag: tags.variableName, color: "var(--syn-variable)" },
+  { tag: tags.propertyName, color: "var(--syn-attribute)" },
+  { tag: tags.attributeName, color: "var(--syn-attribute)" },
+  { tag: tags.typeName, color: "var(--syn-type)" },
+  { tag: tags.className, color: "var(--syn-type)" },
+  { tag: tags.tagName, color: "var(--syn-tag)" },
+  { tag: tags.angleBracket, color: "var(--syn-operator)" },
+  { tag: tags.operator, color: "var(--syn-operator)" },
+  { tag: tags.punctuation, color: "var(--muted)" },
+  { tag: tags.heading, color: "var(--syn-heading)", fontWeight: "600" },
+  { tag: tags.link, color: "var(--syn-link)", textDecoration: "underline" },
+  { tag: tags.url, color: "var(--syn-link)" },
+  { tag: tags.emphasis, fontStyle: "italic" },
+  { tag: tags.strong, fontWeight: "600" },
+  { tag: tags.meta, color: "var(--syn-comment)" },
+  { tag: tags.invalid, color: "var(--danger)" },
+]);
+
+export const lucentHighlight = syntaxHighlighting(highlight);

@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-capability",
+  "description": "LUCENT main window: custom titlebar controls, native file dialogs and clipboard text write. All file access goes through validated application commands; no filesystem or shell plugin is exposed.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-focus",
+    "dialog:default",
+    "clipboard-manager:allow-write-text"
+  ]
+}

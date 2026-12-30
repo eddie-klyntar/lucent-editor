@@ -1,0 +1,15 @@
+[package]
+name = "lucent-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+description = "LUCENT file engine: classification, encoding, bounded reads, atomic saves, recovery"
+
+[dependencies]
+encoding_rs = "0.8.44"
+chardetng = "1.0.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+tempfile = "3.27.0"
+dunce = "1.0.5"

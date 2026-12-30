@@ -1,0 +1,124 @@
+name: Build Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (LTS)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install Rust (stable, MSVC target)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt, clippy
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: lucent-windows
+
+      # First-run bootstrap: if lockfiles were not committed yet, generate them
+      # for real (never fabricated), then use them. Commit the uploaded
+      # "LUCENT-lockfiles" artifact back into the repo to make builds reproducible.
+      - name: Ensure lockfiles exist
+        shell: pwsh
+        run: |
+          if (-not (Test-Path package-lock.json)) {
+            npm install --package-lock-only --no-audit --no-fund
+          }
+          if (-not (Test-Path Cargo.lock)) {
+            cargo generate-lockfile
+          }
+
+      - name: Install frontend dependencies (lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate application icons
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pillow
+          python scripts/generate-icons.py
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Frontend tests
+        run: npm run test
+
+      - name: Frontend build
+        run: npm run build
+
+      - name: Rust format
+        run: cargo fmt --all
+
+      - name: Rust clippy (workspace)
+        run: cargo clippy --workspace --all-targets
+
+      - name: Rust tests (workspace)
+        run: cargo test --workspace
+
+      - name: Build Tauri app (release, NSIS)
+        run: npm run tauri build
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $exe = "target/release/LUCENT.exe"
+          if (-not (Test-Path $exe)) { throw "Built EXE not found at $exe" }
+          New-Item -ItemType Directory -Force -Path portable/LUCENT | Out-Null
+          Copy-Item $exe portable/LUCENT/LUCENT.exe
+          @"
+          LUCENT - Universal Text & Binary Editor (portable)
+          Run LUCENT.exe. Requires the Microsoft Edge WebView2 Runtime,
+          preinstalled on Windows 11. If missing, install it from:
+          https://developer.microsoft.com/microsoft-edge/webview2/
+          Settings and recovery data live in your per-user app data directory.
+          "@ | Set-Content portable/LUCENT/README-portable.txt
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          Compress-Archive -Path portable/LUCENT/* -DestinationPath artifacts/LUCENT-portable-win-x64.zip
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUCENT-windows-portable
+          path: artifacts/LUCENT-portable-win-x64.zip
+          if-no-files-found: error
+
+      - name: Upload standalone EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUCENT-windows-exe
+          path: target/release/LUCENT.exe
+          if-no-files-found: error
+
+      - name: Upload NSIS installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUCENT-windows-setup
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Upload generated lockfiles (commit these back)
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUCENT-lockfiles
+          path: |
+            package-lock.json
+            Cargo.lock
+          if-no-files-found: error
