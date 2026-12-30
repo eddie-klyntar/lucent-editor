@@ -7,7 +7,7 @@ import { useSettingsStore } from "../../state/settingsStore";
 import { buildExtensions } from "../../editor/extensions";
 import { detectLanguage, languageExtension } from "../../editor/languages";
 import { editorBridge } from "../../editor/bridge";
-import { takeCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
+import { takeCachedEditorState, setCachedEditorState, clearCachedEditorState } from "../../editor/stateCache";
 
 const CONTENT_SYNC_DELAY_MS = 160;
 
@@ -104,10 +104,16 @@ export function EditorPane({ docId }: { docId: string }) {
       if (viewRef.current === view) {
         const stored = useDocsStore.getState().textDoc(doc.id);
         const current = view.state.doc.toString();
-        if (stored && stored.content !== current) {
-          useDocsStore.getState().updateContent(doc.id, current);
+        if (stored) {
+          if (stored.content !== current) {
+            useDocsStore.getState().updateContent(doc.id, current);
+          }
+          setCachedEditorState(doc.id, view.state);
+        } else {
+          // The tab was closed while this view was unmounting; don't resurrect
+          // its EditorState in the cache after docsStore.close cleared it.
+          clearCachedEditorState(doc.id);
         }
-        setCachedEditorState(doc.id, view.state);
         view.destroy();
         viewRef.current = null;
         editorBridge.set(null, null);
