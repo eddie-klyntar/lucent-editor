@@ -270,7 +270,6 @@ export const useDocsStore = create<DocsState>((set, get) => ({
 }));
 
 async function doSave(id: string, path: string, force: boolean, encodingOverride?: string): Promise<boolean> {
-  const store = useDocsStore.getState();
   const liveContent = editorBridge.getContent(id);
   if (liveContent !== null) {
     const latest = useDocsStore.getState().textDoc(id);
