@@ -1,44 +1,56 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Extension } from "@codemirror/state";
 import { EditorState, StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { TextDocState } from "../../types";
 import { useDocsStore } from "../../state/docsStore";
 import { useSettingsStore } from "../../state/settingsStore";
 import { buildExtensions } from "../../editor/extensions";
-import { detectLanguage } from "../../editor/languages";
+import { detectLanguage, languageExtension } from "../../editor/languages";
 import { editorBridge } from "../../editor/bridge";
+import { getCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
 
-const stateCache = new Map<string, EditorState>();
-
-export function EditorPane({ doc }: { doc: TextDocState }) {
+export function EditorPane({ docId }: { docId: string }) {
+  const doc = useDocsStore((s) => s.docs.find((item) => item.id === docId));
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const docIdRef = useRef(docId);
+  const contentRef = useRef(doc?.content ?? "");
   const settings = useSettingsStore((s) => s.settings);
   const updateContent = useDocsStore((s) => s.updateContent);
-  const docIdRef = useRef(doc.id);
-  const contentRef = useRef(doc.content);
-  contentRef.current = doc.content;
+  const [languageSupport, setLanguageSupport] = useState<{ id: string; extension: Extension | null } | null>(null);
 
-  const languageId = doc.languageOverride ?? detectLanguage(doc.name);
-  const readOnly = (!doc.exact && !doc.lossyAck) || (doc.meta?.readonly ?? false);
+  contentRef.current = doc?.content ?? "";
+  const languageId = doc ? (doc.languageOverride ?? detectLanguage(doc.name)) : "plain";
+  const readOnly = !doc || (!doc.exact && !doc.lossyAck) || (doc.meta?.readonly ?? false);
+  const activeLanguage = languageSupport?.id === languageId ? languageSupport.extension : null;
 
-  // Mount / swap document state.
+  // Load only the grammar required by this document. Plain text needs no parser.
+  useEffect(() => {
+    let cancelled = false;
+    setLanguageSupport(null);
+    if (!doc || doc.large || languageId === "plain") {
+      return () => { cancelled = true; };
+    }
+    void languageExtension(languageId).then((extension) => {
+      if (!cancelled) setLanguageSupport({ id: languageId, extension });
+    }).catch(() => {
+      if (!cancelled) setLanguageSupport({ id: languageId, extension: null });
+    });
+    return () => { cancelled = true; };
+  }, [docId, languageId, doc?.large]);
+
+  // Mount the active CodeMirror view and preserve its state while another tab is active.
   useEffect(() => {
     const el = host.current;
-    if (!el) return;
-    const prevId = docIdRef.current;
-    if (viewRef.current && prevId !== doc.id) {
-      stateCache.set(prevId, viewRef.current.state);
-      viewRef.current.destroy();
-      viewRef.current = null;
-    }
+    if (!el || !doc) return;
     docIdRef.current = doc.id;
 
-    const cached = stateCache.get(doc.id);
+    const cached = getCachedEditorState(doc.id);
     const extensions = buildExtensions({
       doc, settings, languageId, readOnly,
       onUpdate: (content) => updateContent(doc.id, content),
-    });
+    }, activeLanguage);
     const state = cached
       ? cached.update({ effects: StateEffect.reconfigure.of(extensions) }).state
       : EditorState.create({ doc: contentRef.current, extensions });
@@ -47,40 +59,42 @@ export function EditorPane({ doc }: { doc: TextDocState }) {
     viewRef.current = view;
     editorBridge.set(view, doc.id);
     view.focus();
+
     return () => {
       if (viewRef.current === view) {
-        stateCache.set(doc.id, view.state);
+        setCachedEditorState(doc.id, view.state);
         view.destroy();
         viewRef.current = null;
         editorBridge.set(null, null);
       }
     };
+    // The view is recreated only when the active document changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.id]);
+  }, [docId]);
 
-  // Reconfigure on settings / language / readonly changes without losing history.
+  // Reconfigure settings and asynchronously loaded language support without losing history.
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || docIdRef.current !== doc.id) return;
+    if (!doc || !view || docIdRef.current !== doc.id) return;
     const extensions = buildExtensions({
       doc, settings, languageId, readOnly,
       onUpdate: (content) => updateContent(doc.id, content),
-    });
+    }, activeLanguage);
     view.dispatch({ effects: StateEffect.reconfigure.of(extensions) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings, languageId, readOnly, doc.large]);
+  }, [settings, languageId, readOnly, doc?.large, languageSupport]);
 
-  // External content changes (reload / recovery) replace the buffer.
+  // Synchronise explicit replacements (reload/recovery) without echoing editor transactions.
   useEffect(() => {
     const view = viewRef.current;
-    if (!view || docIdRef.current !== doc.id) return;
+    if (!doc || !view || docIdRef.current !== doc.id) return;
     const current = view.state.doc.toString();
     if (current !== doc.content) {
       view.dispatch({ changes: { from: 0, to: current.length, insert: doc.content } });
     }
-  }, [doc.content, doc.id]);
+  }, [doc?.content, doc?.id]);
 
-  useEffect(() => () => { stateCache.delete(doc.id); }, [doc.id]);
+  if (!doc) return <div className="editor-pane" />;
 
   return (
     <div className="editor-pane">
@@ -96,4 +110,6 @@ export function EditorPane({ doc }: { doc: TextDocState }) {
   );
 }
 
-export function clearEditorCache(id: string) { stateCache.delete(id); }
+export function clearEditorCache(id: string) {
+  useDocsStore.getState().close(id);
+}
