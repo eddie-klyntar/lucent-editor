@@ -142,6 +142,7 @@ pub fn open_with_encoding(path: &Path, label: &str, policy: OpenPolicy) -> Resul
     let bom = encoding::detect_bom(&bytes).map(|(l, _)| l == canon).unwrap_or(false);
     let d = encoding::decode_bytes(&bytes, &canon)?;
     let (eol, mixed) = encoding::detect_eol(&d.text);
+    let large = meta.size > policy.full_edit_max;
     Ok(TextDoc {
         content: encoding::normalize_to_lf(&d.text),
         encoding: canon, bom,
@@ -149,7 +150,7 @@ pub fn open_with_encoding(path: &Path, label: &str, policy: OpenPolicy) -> Resul
         exact: d.exact && !d.had_errors,
         line_ending: eol, mixed_eol: mixed,
         meta,
-        large: meta.size > policy.full_edit_max,
+        large,
     })
 }
 
