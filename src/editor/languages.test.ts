@@ -11,14 +11,14 @@ describe("language detection", () => {
     expect(detectLanguage("fix.patch")).toBe("diff");
   });
 
-  it("unknown extensions fall back to plain text", () => {
+  it("unknown extensions fall back to plain text", async () => {
     expect(detectLanguage("mystery.qzx")).toBe("plain");
-    expect(languageExtension("plain")).toBeNull();
+    await expect(languageExtension("plain")).resolves.toBeNull();
   });
 
-  it("every catalogue entry loads a real extension or null", () => {
-    expect(languageExtension("rust")).not.toBeNull();
-    expect(languageExtension("jsonc")).not.toBeNull();
+  it("loads language extensions on demand", async () => {
+    await expect(languageExtension("rust")).resolves.not.toBeNull();
+    await expect(languageExtension("jsonc")).resolves.not.toBeNull();
     expect(languageLabel("jsonc")).toContain("JSONC");
   });
 });
