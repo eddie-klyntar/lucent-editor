@@ -19,6 +19,7 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::get_app_info,
+            commands::list_installed_fonts,
             commands::inspect_file,
             commands::open_file,
             commands::open_with_encoding,
