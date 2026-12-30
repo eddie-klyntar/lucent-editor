@@ -11,7 +11,10 @@ import { editorBridge } from "../../editor/bridge";
 import { getCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
 
 export function EditorPane({ docId }: { docId: string }) {
-  const doc = useDocsStore((s) => s.docs.find((item) => item.id === docId));
+  const doc = useDocsStore((s) => {
+    const item = s.docs.find((entry) => entry.id === docId);
+    return item?.kind === "text" ? item : null;
+  });
   const host = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const docIdRef = useRef(docId);
