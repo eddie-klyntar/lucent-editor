@@ -4,7 +4,7 @@ import type { OpenOutcome, TextDocPayload } from "../types";
 // Vitest hoists vi.mock factories before ordinary module code executes.
 // Keep every value used by those factories inside vi.hoisted().
 const mocks = vi.hoisted(() => {
-  const samplePayload = {
+  const samplePayload: TextDocPayload = {
     content: "hello\nworld",
     encoding: "utf-8",
     bom: false,
@@ -22,8 +22,8 @@ const mocks = vi.hoisted(() => {
     saveSettings: vi.fn(async () => {}),
     getAppInfo: vi.fn(async () => ({ version: "test", os: "test", arch: "x64" })),
     inspectFile: vi.fn(),
-    openFile: vi.fn(async () => ({ kind: "text" as const, ...samplePayload })),
-    openWithEncoding: vi.fn(async () => ({ ...samplePayload })),
+    openFile: vi.fn(async (): Promise<OpenOutcome> => ({ kind: "text", ...samplePayload })),
+    openWithEncoding: vi.fn(async (): Promise<TextDocPayload> => ({ ...samplePayload })),
     readRange: vi.fn(async () => new Uint8Array([1, 2, 3])),
     saveText: vi.fn(async () => ({ mtimeMs: 2000, size: 5, bytesWritten: 5 })),
     listDir: vi.fn(async () => ({ entries: [], truncated: false })),
