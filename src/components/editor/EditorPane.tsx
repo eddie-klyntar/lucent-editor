@@ -7,7 +7,7 @@ import { useSettingsStore } from "../../state/settingsStore";
 import { buildExtensions } from "../../editor/extensions";
 import { detectLanguage, languageExtension } from "../../editor/languages";
 import { editorBridge } from "../../editor/bridge";
-import { getCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
+import { takeCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
 
 const CONTENT_SYNC_DELAY_MS = 160;
 
@@ -80,7 +80,7 @@ export function EditorPane({ docId }: { docId: string }) {
     if (!el || !doc) return;
     docIdRef.current = doc.id;
 
-    const cached = getCachedEditorState(doc.id);
+    const cached = takeCachedEditorState(doc.id);
     const extensions = buildExtensions({
       doc, settings, languageId, readOnly,
       onUpdate: () => {
