@@ -74,6 +74,68 @@ pub async fn save_settings(app: AppHandle, settings: settings::Settings) -> Resu
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo { pub version: String, pub os: String, pub arch: String }
 
+#[cfg(windows)]
+fn installed_fonts_from_registry() -> Vec<String> {
+    use std::collections::BTreeSet;
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    use winreg::RegKey;
+
+    const FONT_KEY: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts";
+    const SUFFIXES: &[&str] = &[
+        " (TrueType Collection)", " (OpenType Collection)", " (TrueType)", " (OpenType)",
+    ];
+
+    let mut families = BTreeSet::new();
+    for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        if let Ok(key) = RegKey::predef(hive).open_subkey(FONT_KEY) {
+            for entry in key.enum_values() {
+                if let Ok((display_name, _)) = entry {
+                    let mut family = display_name.trim();
+                    for suffix in SUFFIXES {
+                        if let Some(stripped) = family.strip_suffix(suffix) {
+                            family = stripped.trim();
+                            break;
+                        }
+                    }
+                    if !family.is_empty() {
+                        families.insert(family.to_owned());
+                    }
+                }
+            }
+        }
+    }
+
+    for fallback in ["Cascadia Code", "Cascadia Mono", "Consolas", "Courier New"] {
+        families.insert(fallback.to_owned());
+    }
+    families.into_iter().collect()
+}
+
+fn fallback_font_families() -> Vec<String> {
+    vec![
+        "Cascadia Code".into(),
+        "Cascadia Mono".into(),
+        "Consolas".into(),
+        "Courier New".into(),
+        "Lucida Console".into(),
+    ]
+}
+
+#[tauri::command]
+pub async fn list_installed_fonts() -> Vec<String> {
+    #[cfg(windows)]
+    {
+        return tauri::async_runtime::spawn_blocking(installed_fonts_from_registry)
+            .await
+            .unwrap_or_else(|_| fallback_font_families());
+    }
+
+    #[cfg(not(windows))]
+    {
+        fallback_font_families()
+    }
+}
+
 #[tauri::command]
 pub fn get_app_info(app: AppHandle) -> AppInfo {
     AppInfo {
