@@ -6,9 +6,18 @@ import { openSearchPanel, setSearchQuery, SearchQuery, findNext, findPrevious } 
 
 let view: EditorView | null = null;
 let docId: string | null = null;
+let flushCurrentContent: (() => string | null) | null = null;
 
 export const editorBridge = {
-  set(v: EditorView | null, id: string | null) { view = v; docId = id; },
+  set(v: EditorView | null, id: string | null, flush?: () => string | null) {
+    view = v;
+    docId = id;
+    flushCurrentContent = v && id ? (flush ?? null) : null;
+  },
+  getContent(id: string): string | null {
+    if (!view || docId !== id) return null;
+    return flushCurrentContent ? flushCurrentContent() : view.state.doc.toString();
+  },
   get(): EditorView | null { return view; },
   docId(): string | null { return docId; },
   focus() { view?.focus(); },
