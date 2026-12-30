@@ -4,11 +4,10 @@ import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
   drawSelection, dropCursor, highlightSpecialChars, placeholder,
 } from "@codemirror/view";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentWithTab, insertNewline } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language";
 import { search, searchKeymap, highlightSelectionMatches } from "@codemirror/search";
 import type { Settings, TextDocState } from "../types";
-import { languageExtension } from "./languages";
 import { lucentEditorTheme, lucentHighlight } from "./cmTheme";
 
 export interface ExtensionOpts {
@@ -19,7 +18,7 @@ export interface ExtensionOpts {
   onUpdate: (content: string) => void;
 }
 
-export function buildExtensions(o: ExtensionOpts): Extension[] {
+export function buildExtensions(o: ExtensionOpts, language: Extension | null = null): Extension[] {
   const { settings, doc } = o;
   const indent = settings.insertSpaces ? " ".repeat(settings.tabWidth) : "\t";
   const exts: Extension[] = [
@@ -28,11 +27,11 @@ export function buildExtensions(o: ExtensionOpts): Extension[] {
     history(),
     drawSelection(),
     dropCursor(),
-    indentOnInput(),
+    ...(o.languageId === "plain" ? [] : [indentOnInput()]),
     EditorState.tabSize.of(settings.tabWidth),
     indentUnit.of(indent),
     search({ top: true }),
-    keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
+    keymap.of([...(o.languageId === "plain" ? [{ key: "Enter", run: insertNewline }] : []), ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) o.onUpdate(u.state.doc.toString());
     }),
@@ -49,8 +48,7 @@ export function buildExtensions(o: ExtensionOpts): Extension[] {
 
   if (!doc.large) {
     exts.push(bracketMatching(), foldGutter(), highlightSelectionMatches(), lucentHighlight);
-    const lang = languageExtension(o.languageId);
-    if (lang) exts.push(lang);
+    if (language) exts.push(language);
   }
   return exts;
 }
