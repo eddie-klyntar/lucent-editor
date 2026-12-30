@@ -7,7 +7,9 @@ import { useSettingsStore } from "../../state/settingsStore";
 import { buildExtensions } from "../../editor/extensions";
 import { detectLanguage, languageExtension } from "../../editor/languages";
 import { editorBridge } from "../../editor/bridge";
-import { takeCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
+import { getCachedEditorState, setCachedEditorState } from "../../editor/stateCache";
+
+const CONTENT_SYNC_DELAY_MS = 160;
 
 export function EditorPane({ docId }: { docId: string }) {
   const doc = useDocsStore((s) => {
@@ -18,14 +20,44 @@ export function EditorPane({ docId }: { docId: string }) {
   const viewRef = useRef<EditorView | null>(null);
   const docIdRef = useRef(docId);
   const contentRef = useRef(doc?.content ?? "");
+  const syncTimerRef = useRef<number | null>(null);
+  const syncingExternalRef = useRef(false);
   const settings = useSettingsStore((s) => s.settings);
   const updateContent = useDocsStore((s) => s.updateContent);
+  const markDirty = useDocsStore((s) => s.markDirty);
   const [languageSupport, setLanguageSupport] = useState<{ id: string; extension: Extension | null } | null>(null);
 
   contentRef.current = doc?.content ?? "";
   const languageId = doc ? (doc.languageOverride ?? detectLanguage(doc.name)) : "plain";
   const readOnly = !doc || (!doc.exact && !doc.lossyAck) || (doc.meta?.readonly ?? false);
   const activeLanguage = languageSupport?.id === languageId ? languageSupport.extension : null;
+
+  const flushContent = (id: string): string | null => {
+    if (syncTimerRef.current !== null) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+    const view = viewRef.current;
+    if (!view || docIdRef.current !== id) return null;
+    const content = view.state.doc.toString();
+    const latest = useDocsStore.getState().textDoc(id);
+    if (latest && latest.content !== content) {
+      useDocsStore.getState().updateContent(id, content);
+    }
+    return content;
+  };
+
+  const scheduleContentSync = () => {
+    if (!doc) return;
+    markDirty(doc.id);
+    if (syncTimerRef.current !== null) window.clearTimeout(syncTimerRef.current);
+    syncTimerRef.current = window.setTimeout(() => {
+      syncTimerRef.current = null;
+      const view = viewRef.current;
+      if (!view || docIdRef.current !== doc.id) return;
+      updateContent(doc.id, view.state.doc.toString());
+    }, CONTENT_SYNC_DELAY_MS);
+  };
 
   // Load only the grammar required by this document. Plain text needs no parser.
   useEffect(() => {
@@ -48,10 +80,12 @@ export function EditorPane({ docId }: { docId: string }) {
     if (!el || !doc) return;
     docIdRef.current = doc.id;
 
-    const cached = takeCachedEditorState(doc.id);
+    const cached = getCachedEditorState(doc.id);
     const extensions = buildExtensions({
       doc, settings, languageId, readOnly,
-      onUpdate: (content) => updateContent(doc.id, content),
+      onUpdate: () => {
+        if (!syncingExternalRef.current) scheduleContentSync();
+      },
     }, activeLanguage);
     const state = cached
       ? cached.update({ effects: StateEffect.reconfigure.of(extensions) }).state
@@ -59,11 +93,20 @@ export function EditorPane({ docId }: { docId: string }) {
 
     const view = new EditorView({ state, parent: el });
     viewRef.current = view;
-    editorBridge.set(view, doc.id);
+    editorBridge.set(view, doc.id, () => flushContent(doc.id));
     view.focus();
 
     return () => {
+      if (syncTimerRef.current !== null) {
+        window.clearTimeout(syncTimerRef.current);
+        syncTimerRef.current = null;
+      }
       if (viewRef.current === view) {
+        const stored = useDocsStore.getState().textDoc(doc.id);
+        const current = view.state.doc.toString();
+        if (stored && stored.content !== current) {
+          useDocsStore.getState().updateContent(doc.id, current);
+        }
         setCachedEditorState(doc.id, view.state);
         view.destroy();
         viewRef.current = null;
@@ -80,19 +123,26 @@ export function EditorPane({ docId }: { docId: string }) {
     if (!doc || !view || docIdRef.current !== doc.id) return;
     const extensions = buildExtensions({
       doc, settings, languageId, readOnly,
-      onUpdate: (content) => updateContent(doc.id, content),
+      onUpdate: () => {
+        if (!syncingExternalRef.current) scheduleContentSync();
+      },
     }, activeLanguage);
     view.dispatch({ effects: StateEffect.reconfigure.of(extensions) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings, languageId, readOnly, doc?.large, languageSupport]);
 
-  // Synchronise explicit replacements (reload/recovery) without echoing editor transactions.
+  // Apply explicit reload/recovery replacements without marking them as user edits.
   useEffect(() => {
     const view = viewRef.current;
     if (!doc || !view || docIdRef.current !== doc.id) return;
     const current = view.state.doc.toString();
     if (current !== doc.content) {
-      view.dispatch({ changes: { from: 0, to: current.length, insert: doc.content } });
+      syncingExternalRef.current = true;
+      try {
+        view.dispatch({ changes: { from: 0, to: current.length, insert: doc.content } });
+      } finally {
+        syncingExternalRef.current = false;
+      }
     }
   }, [doc?.content, doc?.id]);
 
