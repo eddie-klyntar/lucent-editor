@@ -25,6 +25,7 @@ function applyAll(s: Settings) {
   document.documentElement.style.setProperty("--font-editor", s.fontFamily);
   document.documentElement.style.setProperty("--font-size-editor", `${s.fontSize}px`);
   document.documentElement.style.setProperty("--line-height-editor", String(s.lineHeight));
+  document.documentElement.style.setProperty("--editor-line-height", `${s.fontSize * s.lineHeight}px`);
 }
 
 async function syncGlass(s: Settings) {
