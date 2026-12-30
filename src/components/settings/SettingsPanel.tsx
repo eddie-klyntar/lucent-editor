@@ -54,7 +54,8 @@ export function SettingsPanel() {
   useEffect(() => { setFontInput(fontFamilyName(settings.fontFamily)); }, [settings.fontFamily]);
   const applyFont = () => {
     const name = fontInput.trim();
-    if (name) update({ fontFamily: fontFamilyStack(name) });
+    const fontFamily = name ? fontFamilyStack(name) : settings.fontFamily;
+    if (fontFamily !== settings.fontFamily) update({ fontFamily });
   };
   useEffect(() => {
     if (!open) return;
@@ -135,7 +136,7 @@ export function SettingsPanel() {
                     <button type="button" className="btn" onClick={applyFont}>Apply</button>
                   </div>
                   <div className="font-family-preview" style={{ fontFamily: settings.fontFamily }}>
-                    The quick brown fox · 0123456789 · {} [] ()
+                    The quick brown fox · 0123456789 · {"{}"} [] ()
                   </div>
                 </Field>
                 <Slider label="Font size" value={settings.fontSize} min={8} max={32} step={1} onChange={(v) => update({ fontSize: v })} format={(v) => `${v}px`} />
