@@ -15,7 +15,6 @@ use rfd::AsyncFileDialog;
 use crate::editor::{Editor, standard_actions};
 use crate::{NewDocument, OpenDocument, SaveDocument};
 
-const BG: u32 = 0x0a111b;
 const EDITOR_BG: u32 = 0x0d1622;
 const TEXT: u32 = 0xeaf0f8;
 const MUTED: u32 = 0x91a1b4;
