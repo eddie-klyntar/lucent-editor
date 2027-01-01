@@ -22,7 +22,7 @@ function applyAll(s: Settings) {
   applyTheme(s.theme, s.glassOpacity, s.highContrast);
   applyStyle(s.style, s.reducedMotion, s.uiScale);
   document.documentElement.style.setProperty("--blur", `${s.nativeBlur ? Math.min(s.blurIntensity, 28) : s.blurIntensity}px`);
-  document.documentElement.style.setProperty("--font-editor", s.fontFamily);
+  document.documentElement.style.setProperty("--font-editor", `${s.fontFamily}, "Segoe UI", Tahoma, Arial, sans-serif`);
   document.documentElement.style.setProperty("--font-size-editor", `${s.fontSize}px`);
   document.documentElement.style.setProperty("--line-height-editor", String(s.lineHeight));
   document.documentElement.style.setProperty("--editor-line-height", `${s.fontSize * s.lineHeight}px`);

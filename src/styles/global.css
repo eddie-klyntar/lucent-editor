@@ -1,6 +1,6 @@
 :root {
   --font-ui: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-editor: "Cascadia Code", Consolas, monospace;
+  --font-editor: "Cascadia Code", Consolas, "Segoe UI", Tahoma, Arial, monospace;
   --font-size-editor: 14px;
   --line-height-editor: 1.55;
   --blur: 20px;

@@ -73,7 +73,7 @@ export function PagedTextViewer({ doc }: { doc: PagedDocState }) {
       </div>
       {error ? <div className="pane-banner error">{error}</div> : null}
       {loading ? <div className="pane-banner info">Loading preview page…</div> : null}
-      <pre className="paged-pre">{text}</pre>
+      <pre className="paged-pre" dir="auto">{text}</pre>
       <div className="binary-foot">
         Paged preview backed by bounded reads. Files above the large-file threshold are not loaded fully into the editor.
       </div>

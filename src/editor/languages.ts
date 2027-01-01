@@ -40,6 +40,21 @@ export const LANGUAGES: LanguageEntry[] = [
   { id: "kotlin", label: "Kotlin", exts: ["kt", "kts"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/clike")).kotlin) },
   { id: "swift", label: "Swift", exts: ["swift"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/swift")).swift) },
   { id: "lua", label: "Lua", exts: ["lua"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/lua")).lua) },
+  { id: "dockerfile", label: "Dockerfile", exts: ["dockerfile"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/dockerfile")).dockerFile) },
+  { id: "cmake", label: "CMake", exts: ["cmake", "cmake.in"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/cmake")).cmake) },
+  { id: "coffeescript", label: "CoffeeScript", exts: ["coffee"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/coffeescript")).coffeeScript) },
+  { id: "dart", label: "Dart", exts: ["dart"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/clike")).dart) },
+  { id: "haskell", label: "Haskell", exts: ["hs", "lhs"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/haskell")).haskell) },
+  { id: "julia", label: "Julia", exts: ["jl"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/julia")).julia) },
+  { id: "nginx", label: "Nginx", exts: ["nginx"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/nginx")).nginx) },
+  { id: "perl", label: "Perl", exts: ["pl", "pm"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/perl")).perl) },
+  { id: "scala", label: "Scala", exts: ["scala"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/clike")).scala) },
+  { id: "protobuf", label: "Protocol Buffers", exts: ["proto"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/protobuf")).protobuf) },
+  { id: "groovy", label: "Groovy / Gradle", exts: ["groovy", "gradle"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/groovy")).groovy) },
+  { id: "clojure", label: "Clojure / EDN", exts: ["clj", "cljc", "edn"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/clojure")).clojure) },
+  { id: "pascal", label: "Pascal", exts: ["pas", "p"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/pascal")).pascal) },
+  { id: "fortran", label: "Fortran", exts: ["f", "f90", "f95", "for"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/fortran")).fortran) },
+  { id: "cobol", label: "COBOL", exts: ["cbl", "cob"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/cobol")).cobol) },
   { id: "diff", label: "Diff / patch", exts: ["diff", "patch"], load: async () => StreamLanguage.define((await import("@codemirror/legacy-modes/mode/diff")).diff) },
 ];
 
@@ -48,7 +63,11 @@ const extensionCache = new Map<string, Promise<Extension | null>>();
 export function detectLanguage(name: string): string {
   const ext = extOf(name);
   const lower = name.toLowerCase();
-  if (lower === "dockerfile" || lower === "makefile") return "shell";
+  if (lower === "dockerfile" || lower === ".dockerignore") return "dockerfile";
+  if (lower === "cmakelists.txt") return "cmake";
+  if (lower === "jenkinsfile") return "groovy";
+  if (/^nginx.*\.conf$/i.test(name)) return "nginx";
+  if (lower === "makefile") return "shell";
   return LANGUAGES.find((language) => language.exts.includes(ext))?.id ?? "plain";
 }
 

@@ -1,4 +1,6 @@
 import type { Extension } from "@codemirror/state";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { localCompletionSource } from "./completion";
 import { EditorState } from "@codemirror/state";
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
@@ -27,11 +29,25 @@ export function buildExtensions(o: ExtensionOpts, language: Extension | null = n
     history(),
     drawSelection(),
     dropCursor(),
+    EditorView.perLineTextDirection.of(true),
+    EditorView.contentAttributes.of({ dir: "auto", spellcheck: "false" }),
+    ...(settings.autoClosePairs ? [closeBrackets()] : []),
+    ...(settings.autocomplete ? [autocompletion({
+      override: [localCompletionSource(o.languageId)],
+      activateOnTyping: true,
+      maxRenderedOptions: 12,
+      icons: false,
+    })] : []),
     ...(o.languageId === "plain" ? [] : [indentOnInput()]),
     EditorState.tabSize.of(settings.tabWidth),
     indentUnit.of(indent),
     search({ top: true }),
-    keymap.of([...(o.languageId === "plain" ? [{ key: "Enter", run: insertNewline }] : []), ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
+    keymap.of([
+      ...(settings.autocomplete ? completionKeymap : []),
+      ...(settings.autoClosePairs ? closeBracketsKeymap : []),
+      ...(o.languageId === "plain" ? [{ key: "Enter", run: insertNewline }] : []),
+      ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab,
+    ]),
     EditorView.updateListener.of((u) => {
       if (u.docChanged) o.onUpdate();
     }),

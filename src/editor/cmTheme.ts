@@ -17,6 +17,7 @@ export const lucentEditorTheme = EditorView.theme({
   ".cm-content": {
     lineHeight: "var(--editor-line-height, 21.7px)",
     caretColor: "var(--cursor)",
+    unicodeBidi: "plaintext",
     padding: "10px 14px 24px",
     minHeight: "100%",
     boxSizing: "border-box",
@@ -27,6 +28,7 @@ export const lucentEditorTheme = EditorView.theme({
     display: "block",
     lineHeight: "var(--editor-line-height, 21.7px)",
     minHeight: "var(--editor-line-height, 21.7px)",
+    unicodeBidi: "plaintext",
     boxSizing: "border-box",
   },
   ".cm-content:focus-visible, .cm-line:focus-visible, .cm-scroller:focus-visible": {
