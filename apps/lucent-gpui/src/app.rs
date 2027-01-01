@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    Context, KeyBinding, Render, SharedString, TitlebarOptions, Window,
+    Context, Focusable, KeyBinding, Render, SharedString, TitlebarOptions, Window,
     WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, rgb, rgba,
     relative, size,
 };
