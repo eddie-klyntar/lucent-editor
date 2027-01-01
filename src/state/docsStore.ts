@@ -278,13 +278,30 @@ async function doSave(id: string, path: string, force: boolean, encodingOverride
   const d = useDocsStore.getState().textDoc(id);
   if (!d) return false;
   const encoding = encodingOverride ?? d.encoding;
+  // Persist a stable snapshot. Text entered while the write is in flight must
+  // remain dirty after this snapshot reaches disk.
+  const snapshot = {
+    content: d.content,
+    bom: d.bom,
+    eol: d.eol,
+    mtimeMs: d.meta?.mtimeMs ?? null,
+    size: d.meta?.size ?? null,
+  };
   try {
     useUiStore.getState().setBusy(`Saving ${fileName(path)}…`);
     const receipt = await backend.saveText({
-      path, content: d.content, encoding, bom: d.bom, lineEnding: d.eol,
-      expectedMtimeMs: d.meta?.mtimeMs ?? null, expectedSize: d.meta?.size ?? null, force,
+      path, content: snapshot.content, encoding, bom: snapshot.bom, lineEnding: snapshot.eol,
+      expectedMtimeMs: snapshot.mtimeMs, expectedSize: snapshot.size, force,
     });
     useDocsStore.getState().applySaved(id, path, receipt, encodingOverride);
+    const afterSave = useDocsStore.getState().textDoc(id);
+    if (afterSave && afterSave.content !== snapshot.content) {
+      useDocsStore.setState((state) => ({
+        docs: state.docs.map((item) => item.id === id && item.kind === "text"
+          ? { ...item, dirty: true }
+          : item),
+      }));
+    }
     useUiStore.getState().toast("success", `Saved ${fileName(path)}.`);
     return true;
   } catch (e) {
