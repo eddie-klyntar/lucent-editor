@@ -83,19 +83,6 @@ impl Editor {
         self.value.read(cx).clone()
     }
 
-    /// Replace the document contents after a successful file operation.
-    pub(crate) fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.cursor = 0;
-        self.value.update(cx, |value, cx| {
-            *value = text;
-            cx.notify();
-        });
-        window.notify_text_input_changed(&self.focus_handle);
-        window.notify_text_selection_changed(&self.focus_handle);
-        self.reset_blink(cx);
-        cx.notify();
-    }
-
     fn start_blink(&mut self, cx: &mut Context<Self>) {
         self.cursor_visible = true;
         self._blink_task = Self::spawn_blink_task(cx);

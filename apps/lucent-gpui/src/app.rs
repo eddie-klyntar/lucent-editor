@@ -16,13 +16,10 @@ use crate::editor::{Editor, standard_actions};
 use crate::{NewDocument, OpenDocument, SaveDocument};
 
 const BG: u32 = 0x0a111b;
-const SURFACE: u32 = 0x162337;
-const SURFACE_RAISED: u32 = 0x1d2d42;
 const EDITOR_BG: u32 = 0x0d1622;
 const TEXT: u32 = 0xeaf0f8;
 const MUTED: u32 = 0x91a1b4;
 const ACCENT: u32 = 0x8ea8ff;
-const BORDER: u32 = 0x31435a;
 
 pub fn run() {
     application().run(|cx| {
@@ -66,6 +63,15 @@ pub fn run() {
     });
 }
 
+struct NewTextDocument {
+    text: String,
+    path: Option<PathBuf>,
+    encoding: String,
+    bom: bool,
+    eol: LineEnding,
+    meta: Option<FileMeta>,
+}
+
 struct DocumentTab {
     editor: gpui::Entity<Editor>,
     _subscription: gpui::Subscription,
@@ -104,12 +110,14 @@ impl LucentApp {
             message: "Ready".into(),
         };
         app.create_text_tab(
-            String::new(),
-            None,
-            "utf-8".into(),
-            false,
-            LineEnding::Lf,
-            None,
+            NewTextDocument {
+                text: String::new(),
+                path: None,
+                encoding: "utf-8".into(),
+                bom: false,
+                eol: LineEnding::Lf,
+                meta: None,
+            },
             window,
             cx,
         );
@@ -118,16 +126,11 @@ impl LucentApp {
 
     fn create_text_tab(
         &mut self,
-        text: String,
-        path: Option<PathBuf>,
-        encoding: String,
-        bom: bool,
-        eol: LineEnding,
-        meta: Option<FileMeta>,
+        document: NewTextDocument,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = if let Some(path) = path.as_ref() {
+        let name = if let Some(path) = document.path.as_ref() {
             path.file_name()
                 .map(|name| name.to_string_lossy().to_string())
                 .unwrap_or_else(|| "Untitled".into())
@@ -136,7 +139,7 @@ impl LucentApp {
             format!("untitled-{}.txt", self.untitled_counter)
         };
 
-        let editor = cx.new(|cx| Editor::new(text.clone(), window, cx));
+        let editor = cx.new(|cx| Editor::new(document.text.clone(), window, cx));
         let value = editor.read(cx).value.clone();
         let subscription = cx.observe(&value, |_this, _value, cx| cx.notify());
 
@@ -144,12 +147,12 @@ impl LucentApp {
             editor,
             _subscription: subscription,
             name,
-            path,
-            saved_content: text,
-            encoding,
-            bom,
-            eol,
-            meta,
+            path: document.path,
+            saved_content: document.text,
+            encoding: document.encoding,
+            bom: document.bom,
+            eol: document.eol,
+            meta: document.meta,
         });
         self.active_tab = self.tabs.len().saturating_sub(1);
     }
@@ -164,12 +167,6 @@ impl LucentApp {
 
     fn active_document(&self) -> Option<&DocumentTab> {
         self.active_index().and_then(|index| self.tabs.get(index))
-    }
-
-    fn current_text(&self, cx: &gpui::App) -> String {
-        self.active_document()
-            .map(|tab| tab.current_text(cx))
-            .unwrap_or_default()
     }
 
     fn is_dirty(&self, cx: &gpui::App) -> bool {
@@ -197,12 +194,14 @@ impl LucentApp {
 
     fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.create_text_tab(
-            String::new(),
-            None,
-            "utf-8".into(),
-            false,
-            LineEnding::Lf,
-            None,
+            NewTextDocument {
+                text: String::new(),
+                path: None,
+                encoding: "utf-8".into(),
+                bom: false,
+                eol: LineEnding::Lf,
+                meta: None,
+            },
             window,
             cx,
         );
@@ -230,12 +229,14 @@ impl LucentApp {
         self.tabs.remove(index);
         if self.tabs.is_empty() {
             self.create_text_tab(
-                String::new(),
-                None,
-                "utf-8".into(),
-                false,
-                LineEnding::Lf,
-                None,
+                NewTextDocument {
+                    text: String::new(),
+                    path: None,
+                    encoding: "utf-8".into(),
+                    bom: false,
+                    eol: LineEnding::Lf,
+                    meta: None,
+                },
                 window,
                 cx,
             );
