@@ -20,8 +20,8 @@ The previous React/Vite/Tauri stack is preserved under
 
 The current native prototype includes:
 
-- A native GPUI application window with an explicitly retained Windows system title bar.
-- A restrained, glass-inspired dark interface with layered chrome, soft borders, and an understated blue accent.
+- A native GPUI application window with a centered initial work area, genuine Windows caption controls, and a custom LUCENT executable icon.
+- Windows 11 Mica Alt as the system backdrop, with layered translucent chrome, subtle edge highlights, and an understated blue-violet accent; the text canvas remains deliberately opaque for legibility.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
 - New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
 - A multiline text surface with a dedicated GPUI-painted line-number gutter.

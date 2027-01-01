@@ -84,16 +84,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path artifacts/portable | Out-Null
           Copy-Item $exe artifacts/portable/LUCENT.exe
           @"
-          LUCENT — GPUI native experiment
+          LUCENT — Native GPUI text editor
 
-          This is the first native GPUI build. It no longer uses React, Vite,
-          Tauri, or WebView2. The previous stack is preserved under
-          legacy/tauri-react in the source repository.
+          This build uses Rust + GPUI and does not require React, Vite, Tauri,
+          or WebView2. The former Tauri stack is preserved under legacy/tauri-react.
 
-          The editor currently provides basic multiline text input, keyboard
-          navigation, line numbers, and grapheme-aware cursor movement. Full
-          selection, syntax highlighting, multi-document editing, and
-          large-file/binary views are follow-up milestones.
+          Included: native Windows caption controls, embedded LUCENT icon,
+          Windows 11 Mica Alt glass surfaces, multi-document tabs, separate
+          per-tab editing buffers, native file dialogs, save, line numbers,
+          and grapheme-aware cursor movement.
+
+          Follow-up work: text selection, mouse caret placement, find/replace,
+          syntax highlighting, recovery UI, and large-file/binary inspection.
           "@ | Set-Content -Encoding UTF8 artifacts/portable/README.txt
           Compress-Archive -Path artifacts/portable/* -DestinationPath artifacts/LUCENT-GPUI-portable-win-x64.zip -Force
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Set-Content artifacts/LUCENT-GPUI-SHA256.txt

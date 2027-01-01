@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use gpui::{
-    Context, CursorStyle, KeyBinding, Render, SharedString, TitlebarOptions, Window, WindowOptions,
-    div, prelude::*, px, rgb, rgba, size,
+    Context, CursorStyle, KeyBinding, Render, SharedString, TitlebarOptions, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, rgb, rgba, size,
 };
 use gpui_platform::application;
 use lucent_core::{
@@ -38,9 +38,20 @@ pub fn run() {
 
         let opening = cx.open_window(
             WindowOptions {
+                // Start inside the visible work area rather than inheriting a
+                // stale/off-screen maximized rectangle from the platform.
+                window_bounds: Some(WindowBounds::centered(
+                    None,
+                    size(px(1360.), px(760.)),
+                    cx,
+                )),
                 window_min_size: Some(size(px(960.), px(620.))),
-                // Keep the real Windows title bar and its system controls in
-                // the normal frame area. The app header is client content below.
+                // Windows 11 Mica Alt provides the actual system backdrop.
+                // The shell below uses translucent surfaces to let it show.
+                window_background: WindowBackgroundAppearance::MicaAltBackdrop,
+                app_id: Some("com.lucent.editor".into()),
+                // Keep the genuine Windows caption controls and hit-testing.
+                // Do not draw a fake titlebar over the native control area.
                 titlebar: Some(TitlebarOptions {
                     title: Some("LUCENT".into()),
                     appears_transparent: false,
@@ -529,9 +540,9 @@ impl Render for LucentApp {
                 .items_center()
                 .gap(px(9.))
                 .rounded_md()
-                .bg(rgba(if active { 0x0d1622ee } else { 0x1a2a3daa }))
+                .bg(rgba(if active { 0x25436bc9 } else { 0x172b4390 }))
                 .border_1()
-                .border_color(rgba(if active { 0x8ea8ff55 } else { 0xb8c9df18 }))
+                .border_color(rgba(if active { 0x9eb7ff88 } else { 0xd2e3ff25 }))
                 .hover(|style| style.bg(rgba(0x2b405988)))
                 .on_click(cx.listener(move |this, _event, window, cx| {
                     this.activate_tab(index, window, cx);
@@ -571,7 +582,7 @@ impl Render for LucentApp {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(BG))
+            .bg(rgba(0x0a1322b8))
             .text_color(rgb(TEXT))
             .font_family("Segoe UI Variable")
             .text_size(px(13.))
@@ -588,15 +599,17 @@ impl Render for LucentApp {
                 // App identity and active-document context. Native window controls
                 // remain in the operating-system title bar above this surface.
                 div()
-                    .h(px(42.))
+                    .h(px(46.))
                     .w_full()
                     .px(px(18.))
                     .flex()
                     .items_center()
                     .justify_between()
-                    .bg(rgba(0x17263adf))
+                    .bg(rgba(0x173657ab))
+                    .border_t_1()
+                    .border_t_color(rgba(0xdce9ff35))
                     .border_b_1()
-                    .border_color(rgba(0xb8c9df20))
+                    .border_color(rgba(0xdce9ff30))
                     .child(
                         div()
                             .flex()
@@ -604,9 +617,20 @@ impl Render for LucentApp {
                             .gap(px(10.))
                             .child(
                                 div()
-                                    .size(px(8.))
-                                    .rounded_full()
-                                    .bg(rgb(ACCENT)),
+                                    .size(px(29.))
+                                    .rounded_lg()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(rgba(0x355dcca8))
+                                    .border_1()
+                                    .border_color(rgba(0xe0eaff80))
+                                    .child(
+                                        div()
+                                            .text_color(rgb(0xf3f6ff))
+                                            .text_size(px(17.))
+                                            .child("L"),
+                                    ),
                             )
                             .child(
                                 div()
@@ -637,9 +661,9 @@ impl Render for LucentApp {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .bg(rgba(0x152235e8))
+                    .bg(rgba(0x1b3450a5))
                     .border_b_1()
-                    .border_color(rgba(0xb8c9df18))
+                    .border_color(rgba(0xdce9ff28))
                     .child(
                         div()
                             .id("new-button")
@@ -719,9 +743,9 @@ impl Render for LucentApp {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .bg(rgba(0x101c2be8))
+                    .bg(rgba(0x152943a2))
                     .border_b_1()
-                    .border_color(rgba(0xb8c9df1b))
+                    .border_color(rgba(0xdce9ff25))
                     .children(tabs)
                     .child(
                         div()
@@ -765,9 +789,9 @@ impl Render for LucentApp {
                     .flex()
                     .items_center()
                     .gap(px(14.))
-                    .bg(rgba(0x17263ae8))
+                    .bg(rgba(0x17314aa0))
                     .border_t_1()
-                    .border_color(rgba(0xb8c9df20))
+                    .border_color(rgba(0xdce9ff25))
                     .child(
                         div()
                             .text_color(rgb(MUTED))
