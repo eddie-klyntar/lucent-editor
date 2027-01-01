@@ -155,7 +155,11 @@ impl LucentApp {
     }
 
     fn active_index(&self) -> Option<usize> {
-        (!self.tabs.is_empty()).then_some(self.active_tab.min(self.tabs.len() - 1))
+        if self.tabs.is_empty() {
+            None
+        } else {
+            Some(self.active_tab.min(self.tabs.len() - 1))
+        }
     }
 
     fn active_document(&self) -> Option<&DocumentTab> {
@@ -506,7 +510,7 @@ impl Render for LucentApp {
                 .map(standard_actions(editor.clone()))
                 .child(editor)
         } else {
-            div().child("No document")
+            div().id("editor-input").child("No document")
         };
 
         let tabs = self.tabs.iter().enumerate().map(|(index, tab)| {
