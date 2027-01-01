@@ -64,7 +64,7 @@ pub fn list(root: &Path) -> Result<Vec<RecoveryEntry>, LucentError> {
             }
         }
     }
-    out.sort_by(|a, b| b.meta.saved_at_ms.cmp(&a.meta.saved_at_ms));
+    out.sort_by_key(|entry| std::cmp::Reverse(entry.meta.saved_at_ms));
     Ok(out)
 }
 
