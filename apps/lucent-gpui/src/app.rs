@@ -606,7 +606,6 @@ impl Render for LucentApp {
                     .justify_between()
                     .bg(rgba(0x173657ab))
                     .border_t_1()
-                    .border_t_color(rgba(0xdce9ff35))
                     .border_b_1()
                     .border_color(rgba(0xdce9ff30))
                     .child(
