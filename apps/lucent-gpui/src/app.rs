@@ -1,10 +1,18 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::{
-    Context, CursorStyle, KeyBinding, Render, SharedString, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, rgb, rgba, size,
+    Context, KeyBinding, Render, SharedString, TitlebarOptions, Window,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, rgb, rgba,
+    relative, size,
 };
 use gpui_platform::application;
+use gpui_kit::component::{
+    button::{Button, ButtonVariants as _},
+    input::{Editor as CodeEditor, EditorState, TabSize},
+    status_bar::StatusBar,
+    tab::{Tab, TabBar},
+    theme::{Theme, ThemeMode},
+};
 use lucent_core::{
     encoding::LineEnding,
     file_engine::{self, FileMeta, OpenOutcome, OpenPolicy},
@@ -12,7 +20,6 @@ use lucent_core::{
 };
 use rfd::AsyncFileDialog;
 
-use crate::editor::{Editor, standard_actions};
 use crate::{NewDocument, OpenDocument, SaveDocument};
 
 const EDITOR_BG: u32 = 0x0d1622;
@@ -21,15 +28,12 @@ const MUTED: u32 = 0x91a1b4;
 const ACCENT: u32 = 0x8ea8ff;
 
 pub fn run() {
-    application().run(|cx| {
+    application()
+        .with_assets(gpui_kit::assets::Assets)
+        .run(|cx| {
+        gpui_kit::init(cx);
+        Theme::change(ThemeMode::Dark, None, cx);
         cx.bind_keys([
-            KeyBinding::new("backspace", crate::Backspace, Some("TextInput")),
-            KeyBinding::new("delete", crate::Delete, Some("TextInput")),
-            KeyBinding::new("left", crate::Left, Some("TextInput")),
-            KeyBinding::new("right", crate::Right, Some("TextInput")),
-            KeyBinding::new("home", crate::Home, Some("TextInput")),
-            KeyBinding::new("end", crate::End, Some("TextInput")),
-            KeyBinding::new("enter", crate::Enter, Some("TextInput")),
             KeyBinding::new("ctrl-n", NewDocument, Some("Lucent")),
             KeyBinding::new("ctrl-o", OpenDocument, Some("Lucent")),
             KeyBinding::new("ctrl-s", SaveDocument, Some("Lucent")),
@@ -45,9 +49,9 @@ pub fn run() {
                     cx,
                 )),
                 window_min_size: Some(size(px(960.), px(620.))),
-                // The HWND is made transparent here. windows_backdrop applies real Desktop
-                // Acrylic through DWM once the native window exists.
-                window_background: WindowBackgroundAppearance::Transparent,
+                // GPUI's Windows backend activates native Acrylic blur composition.
+                // windows_backdrop applies LUCENT's tint once the HWND is created.
+                window_background: WindowBackgroundAppearance::Blurred,
                 app_id: Some("com.lucent.editor".into()),
                 // Keep the genuine Windows caption controls and hit-testing.
                 // Do not draw a fake titlebar over the native control area.
@@ -84,7 +88,7 @@ struct NewTextDocument {
 }
 
 struct DocumentTab {
-    editor: gpui::Entity<Editor>,
+    editor: gpui::Entity<EditorState>,
     _subscription: gpui::Subscription,
     name: String,
     path: Option<PathBuf>,
@@ -97,11 +101,11 @@ struct DocumentTab {
 
 impl DocumentTab {
     fn is_dirty(&self, cx: &gpui::App) -> bool {
-        self.editor.read(cx).text(cx) != self.saved_content
+        self.editor.read(cx).value().to_string() != self.saved_content
     }
 
     fn current_text(&self, cx: &gpui::App) -> String {
-        self.editor.read(cx).text(cx)
+        self.editor.read(cx).value().to_string()
     }
 }
 
@@ -113,6 +117,56 @@ struct LucentApp {
 }
 
 impl LucentApp {
+    fn editor_language(path: Option<&Path>) -> Option<&'static str> {
+        let extension = path?.extension()?.to_str()?.to_ascii_lowercase();
+        Some(match extension.as_str() {
+            "rs" => "rust",
+            "md" | "markdown" => "markdown",
+            "json" => "json",
+            "toml" => "toml",
+            "yaml" | "yml" => "yaml",
+            "js" | "jsx" | "mjs" | "cjs" => "javascript",
+            "ts" | "tsx" => "typescript",
+            "py" => "python",
+            "html" | "htm" => "html",
+            "css" | "scss" => "css",
+            "xml" => "xml",
+            "sql" => "sql",
+            "go" => "go",
+            "java" => "java",
+            "c" | "h" => "c",
+            "cpp" | "cc" | "cxx" | "hpp" => "cpp",
+            "sh" | "bash" => "bash",
+            "ps1" => "powershell",
+            "lua" => "lua",
+            _ => return None,
+        })
+    }
+
+    fn create_editor_state(
+        text: String,
+        path: Option<&Path>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> gpui::Entity<EditorState> {
+        let language = Self::editor_language(path);
+        cx.new(|cx| {
+            let state = EditorState::new(window, cx)
+                .line_number(true)
+                .soft_wrap(true)
+                .tab_size(TabSize {
+                    tab_size: 4,
+                    hard_tabs: false,
+                })
+                .placeholder("Start typing...")
+                .default_value(text);
+            match language {
+                Some(language) => state.language(language),
+                None => state,
+            }
+        })
+    }
+
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut app = Self {
             tabs: Vec::new(),
@@ -150,9 +204,13 @@ impl LucentApp {
             format!("untitled-{}.txt", self.untitled_counter)
         };
 
-        let editor = cx.new(|cx| Editor::new(document.text.clone(), window, cx));
-        let value = editor.read(cx).value.clone();
-        let subscription = cx.observe(&value, |_this, _value, cx| cx.notify());
+        let editor = Self::create_editor_state(
+            document.text.clone(),
+            document.path.as_deref(),
+            window,
+            cx,
+        );
+        let subscription = cx.observe(&editor, |_this, _editor, cx| cx.notify());
 
         self.tabs.push(DocumentTab {
             editor,
@@ -188,7 +246,7 @@ impl LucentApp {
 
     fn focus_editor(&self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.active_document() {
-            let focus_handle = tab.editor.read(cx).focus_handle.clone();
+            let focus_handle = tab.editor.focus_handle(cx);
             window.focus(&focus_handle, cx);
         }
     }
@@ -335,9 +393,13 @@ impl LucentApp {
                         .map(|value| value.to_string_lossy().to_string())
                         .unwrap_or_else(|| "document.txt".into());
                     let content = document.content;
-                    let editor = cx.new(|cx| Editor::new(content.clone(), window, cx));
-                    let value = editor.read(cx).value.clone();
-                    let subscription = cx.observe(&value, |_this, _value, cx| cx.notify());
+                    let editor = Self::create_editor_state(
+                        content.clone(),
+                        Some(path.as_path()),
+                        window,
+                        cx,
+                    );
+                    let subscription = cx.observe(&editor, |_this, _editor, cx| cx.notify());
 
                     self.tabs.push(DocumentTab {
                         editor,
@@ -512,69 +574,33 @@ impl Render for LucentApp {
             .unwrap_or_else(|| "LF".into());
 
         let editor_surface = if let Some(tab) = self.active_document() {
-            let editor = tab.editor.clone();
-            let focus_handle = editor.read(cx).focus_handle.clone();
             div()
                 .id("editor-input")
-                .key_context("TextInput")
-                .track_focus(&focus_handle)
-                .cursor(CursorStyle::IBeam)
-                .map(standard_actions(editor.clone()))
-                .child(editor)
+                .size_full()
+                .child(
+                    CodeEditor::new(&tab.editor)
+                        .appearance(false)
+                        .bordered(false)
+                        .font_family("Cascadia Code")
+                        .text_size(px(14.))
+                        .h(relative(1.))
+                        .w_full(),
+                )
         } else {
             div().id("editor-input").child("No document")
         };
 
-        let tabs = self.tabs.iter().enumerate().map(|(index, tab)| {
-            let active = index == active_index;
+        let tabs = self.tabs.iter().map(|tab| {
             let dirty = tab.is_dirty(cx);
-            let name = tab.name.clone();
-            let tab_id = format!("document-tab-{index}");
-            let close_id = format!("close-document-tab-{index}");
-
-            div()
-                .id(tab_id)
-                .h(px(34.))
-                .px(px(10.))
-                .flex()
-                .items_center()
-                .gap(px(9.))
-                .rounded_md()
-                .bg(rgba(if active { 0x91b2ef75 } else { 0x8aa6d328 }))
-                .border_1()
-                .border_color(rgba(if active { 0xe4efffa0 } else { 0xdceaff46 }))
-                .hover(|style| style.bg(rgba(0xabc5ed48)))
-                .on_click(cx.listener(move |this, _event, window, cx| {
-                    this.activate_tab(index, window, cx);
-                }))
-                .child(
+            Tab::new()
+                .label(tab.name.clone())
+                .prefix(
                     div()
                         .size(px(6.))
                         .rounded_full()
                         .bg(rgb(if dirty { ACCENT } else { 0x71839b })),
                 )
-                .child(
-                    div()
-                        .text_color(rgb(if active { TEXT } else { MUTED }))
-                        .text_size(px(12.))
-                        .child(name),
-                )
-                .child(
-                    div()
-                        .id(close_id)
-                        .size(px(20.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_md()
-                        .text_color(rgb(MUTED))
-                        .hover(|style| style.bg(rgb(0x9b4652)).text_color(rgb(0xffffff)))
-                        .child("×")
-                        .on_click(cx.listener(move |this, _event, window, cx| {
-                            this.close_tab(index, window, cx);
-                        })),
-                )
-        });
+        }).collect::<Vec<_>>();
 
         div()
             .id("lucent-root")
@@ -670,63 +696,37 @@ impl Render for LucentApp {
                     .border_b_1()
                     .border_color(rgba(0xe6f0ff50))
                     .child(
-                        div()
-                            .id("new-button")
-                            .px(px(13.))
-                            .py(px(8.))
-                            .rounded_lg()
-                            .bg(rgba(0x98b4d128))
-                            .border_1()
-                            .border_color(rgba(0xe5eeff64))
-                            .text_color(rgb(TEXT))
-                            .hover(|style| style.bg(rgba(0x8aabe34c)))
-                            .child("New tab")
+                        Button::new("new-button")
+                            .label("New tab")
+                            .ghost()
+                            .compact()
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.new_document(window, cx)
                             })),
                     )
                     .child(
-                        div()
-                            .id("open-button")
-                            .px(px(13.))
-                            .py(px(8.))
-                            .rounded_lg()
-                            .bg(rgba(0x98b4d128))
-                            .border_1()
-                            .border_color(rgba(0xe5eeff64))
-                            .text_color(rgb(TEXT))
-                            .hover(|style| style.bg(rgba(0x8aabe34c)))
-                            .child("Open")
+                        Button::new("open-button")
+                            .label("Open")
+                            .ghost()
+                            .compact()
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.open_document(window, cx)
                             })),
                     )
                     .child(
-                        div()
-                            .id("save-button")
-                            .px(px(13.))
-                            .py(px(8.))
-                            .rounded_lg()
-                            .bg(rgb(ACCENT))
-                            .text_color(rgb(0x0b1422))
-                            .hover(|style| style.bg(rgb(0xa9bbff)))
-                            .child("Save")
+                        Button::new("save-button")
+                            .label("Save")
+                            .primary()
+                            .compact()
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.save_document(window, cx)
                             })),
                     )
                     .child(
-                        div()
-                            .id("save-as-button")
-                            .px(px(13.))
-                            .py(px(8.))
-                            .rounded_lg()
-                            .bg(rgba(0x98b4d128))
-                            .border_1()
-                            .border_color(rgba(0xe5eeff64))
-                            .text_color(rgb(TEXT))
-                            .hover(|style| style.bg(rgba(0x8aabe34c)))
-                            .child("Save As")
+                        Button::new("save-as-button")
+                            .label("Save As")
+                            .ghost()
+                            .compact()
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.save_as(window, cx)
                             })),
@@ -740,94 +740,61 @@ impl Render for LucentApp {
                     ),
             )
             .child(
-                // Tabs sit on a softly tinted strip; each owns an independent editor.
-                div()
-                    .h(px(42.))
+                TabBar::new("document-tabs")
+                    .folder()
                     .w_full()
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
+                    .h(px(42.))
                     .bg(rgba(0x1b33463e))
                     .border_b_1()
                     .border_color(rgba(0xdbeaff48))
                     .children(tabs)
-                    .child(
+                    .selected_index(active_index)
+                    .on_click(cx.listener(|this, index, window, cx| {
+                        this.activate_tab(*index, window, cx);
+                    }))
+                    .suffix(
                         div()
-                            .id("add-tab-button")
-                            .size(px(28.))
                             .flex()
                             .items_center()
-                            .justify_center()
-                            .rounded_md()
-                            .text_color(rgb(MUTED))
-                            .hover(|style| style.bg(rgba(0xc4d8f044)).text_color(rgb(TEXT)))
-                            .child("+")
-                            .on_click(cx.listener(|this, _event, window, cx| {
-                                this.new_document(window, cx)
-                            })),
+                            .gap(px(2.))
+                            .child(
+                                Button::new("add-tab-button")
+                                    .label("+")
+                                    .ghost()
+                                    .compact()
+                                    .on_click(cx.listener(|this, _event, window, cx| {
+                                        this.new_document(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("close-active-tab")
+                                    .label("×")
+                                    .ghost()
+                                    .compact()
+                                    .on_click(cx.listener(|this, _event, window, cx| {
+                                        if let Some(index) = this.active_index() {
+                                            this.close_tab(index, window, cx);
+                                        }
+                                    })),
+                            ),
                     ),
             )
             .child(
                 div()
                     .id("editor-scroll")
                     .flex_1()
-                    .overflow_y_scroll()
                     .bg(rgb(EDITOR_BG))
-                    .child(
-                        div()
-                            .w_full()
-                            .px(px(14.))
-                            .py(px(12.))
-                            .font_family("Cascadia Code")
-                            .text_size(px(14.))
-                            .text_color(rgb(0xdbe5f2))
-                            .child(editor_surface),
-                    ),
+                    .child(editor_surface),
             )
             .child(
-                // Status strip keeps document facts quiet and out of the way.
-                div()
-                    .h(px(30.))
-                    .w_full()
-                    .px(px(14.))
-                    .flex()
-                    .items_center()
-                    .gap(px(14.))
+                StatusBar::new()
+                    .left(SharedString::from(self.message.clone()))
+                    .right(encoding)
+                    .right(eol)
+                    .right(if dirty { "Modified" } else { "Saved" })
+                    .right(SharedString::from(active_path))
                     .bg(rgba(0x1d3a5047))
-                    .border_t_1()
-                    .border_color(rgba(0xdbeaff48))
-                    .child(
-                        div()
-                            .text_color(rgb(MUTED))
-                            .text_xs()
-                            .child(SharedString::from(self.message.clone())),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .text_color(rgb(MUTED))
-                            .text_xs()
-                            .child(encoding),
-                    )
-                    .child(
-                        div()
-                            .text_color(rgb(MUTED))
-                            .text_xs()
-                            .child(eol),
-                    )
-                    .child(
-                        div()
-                            .text_color(rgb(if dirty { ACCENT } else { MUTED }))
-                            .text_xs()
-                            .child(if dirty { "Modified" } else { "Saved" }),
-                    )
-                    .child(
-                        div()
-                            .text_color(rgb(MUTED))
-                            .text_xs()
-                            .child(SharedString::from(active_path)),
-                    ),
+                    .text_color(rgb(MUTED)),
             )
     }
 }

@@ -83,17 +83,16 @@ jobs:
           if (-not (Test-Path $exe)) { throw "GPUI did not produce $exe" }
           New-Item -ItemType Directory -Force -Path artifacts/portable | Out-Null
           Copy-Item $exe artifacts/portable/LUCENT.exe
+          Copy-Item THIRD_PARTY_NOTICES.md artifacts/portable/THIRD_PARTY_NOTICES.txt
           @"
           LUCENT — Native GPUI text editor
 
           This build uses Rust + GPUI and does not require React, Vite, Tauri,
           or WebView2. The former Tauri stack is preserved under legacy/tauri-react.
 
-          Included: native Windows caption controls, embedded LUCENT icon,
-          Windows 11 Desktop Acrylic / Windows 10 Acrylic fallback, embedded app icon,
-          multi-document tabs, separate
-          per-tab editing buffers, native file dialogs, save, line numbers,
-          and grapheme-aware cursor movement.
+          Included: native Windows caption controls and embedded LUCENT icon,
+          Windows Acrylic blur, GPUI Kit code editor and reusable controls,
+          multi-document tabs, native file dialogs and encoding-aware file handling.
 
           Follow-up work: text selection, mouse caret placement, find/replace,
           syntax highlighting, recovery UI, and large-file/binary inspection.

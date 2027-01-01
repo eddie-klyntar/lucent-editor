@@ -6,7 +6,7 @@ The previous React/Vite/Tauri stack is preserved under
 
 ## Active architecture
 
-- **UI and rendering:** GPUI 0.3.0 + gpui_platform 0.3.0.
+- **UI and rendering:** GPUI 0.3.0 + gpui_platform 0.3.0, with GPUI Kit 1.2.0 (Apache-2.0) for the code editor and common controls.
 - **Application language:** Rust (edition 2024).
 - **Document engine:** the existing, UI-independent `crates/lucent-core`
   remains active. It owns file classification, encoding/BOM/EOL handling,
@@ -21,17 +21,17 @@ The previous React/Vite/Tauri stack is preserved under
 The current native prototype includes:
 
 - A native GPUI application window with a centered initial work area, genuine Windows caption controls, and a custom LUCENT executable icon.
-- Windows 11 Desktop Acrylic (DWM `DWMSBT_TRANSIENTWINDOW`) behind low-opacity GPUI glass layers, with a restrained blue-violet tint, fine specular edges and a deliberately opaque editor canvas. Windows 10 uses the legacy Acrylic composition fallback where supported. The app keeps native caption controls and embeds its own multi-resolution icon.
+- Native Windows Acrylic blur (GPUI `Blurred` plus Win32 `ACCENT_ENABLE_ACRYLICBLURBEHIND`) behind low-opacity chrome, with a restrained blue-violet tint and a deliberately opaque editor canvas. The Acrylic policy is applied explicitly after the HWND is created, avoiding the earlier clear-window regression. The app keeps native caption controls and embeds its own multi-resolution icon.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
 - New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
-- A multiline text surface with a dedicated GPUI-painted line-number gutter.
-- Grapheme-aware left/right/backspace/delete navigation, including combining
-  marks and emoji clusters.
-- Native text-input integration through GPUI's `EntityInputHandler`.
+- GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping, language-aware editing state and native text-input integration.
+- GPUI Kit buttons, TabBar and StatusBar replace the hand-built common controls.
 - The existing core's safe text classification, encoding detection and
   atomic conflict-checked save path.
 - Conservative file handling: lossy, read-only, binary and oversized files
   are not silently opened as ordinary editable text.
+
+The file engine, document model, encoding and save/conflict logic remain LUCENT-owned. The editor widget and common controls are composed from GPUI Kit instead of being reimplemented locally.
 
 This is a **framework and rendering experiment**, not yet a feature-complete
 replacement. Text selection, mouse-based caret positioning, find/replace,
@@ -86,7 +86,7 @@ legacy/tauri-react/ preserved former React + Vite + Tauri stack
 .github/workflows/ active native Windows build
 ```
 
-The shell requests a genuine Windows system material rather than simulating blur with alpha values alone. Desktop Acrylic requires Windows 11 build 22621 or later; older Windows builds use the legacy Acrylic composition effect where available. Windows can alter or disable backdrop materials based on power, contrast, accessibility, remote sessions and system policy.
+The shell requests Windows Acrylic blur through Win32 composition instead of simulating blur with alpha values alone. Windows can alter or disable backdrop materials based on power, contrast, accessibility, remote sessions and system policy.
 
 The editor renderer is the experiment's highest-risk component. Do not mark
 Unicode bidi, selection, syntax highlighting, large-file performance or

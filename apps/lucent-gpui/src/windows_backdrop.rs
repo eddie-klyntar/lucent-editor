@@ -24,9 +24,6 @@ mod platform {
     const DWMWA_BORDER_COLOR: u32 = 34;
     const DWMWA_CAPTION_COLOR: u32 = 35;
     const DWMWA_TEXT_COLOR: u32 = 36;
-    const DWMWA_SYSTEM_BACKDROP_TYPE: u32 = 38;
-    const DWMSBT_TRANSIENTWINDOW: u32 = 3;
-
     const WCA_ACCENT_POLICY: u32 = 19;
     const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
 
@@ -213,18 +210,10 @@ mod platform {
             return false;
         }
 
-        // DWMSBT_TRANSIENTWINDOW (3) is Desktop Acrylic on Windows 11 build
-        // 22621+. Older builds fall back to the legacy Acrylic composition API.
-        let acrylic = set_dwm_attribute(
-            hwnd,
-            DWMWA_SYSTEM_BACKDROP_TYPE,
-            &DWMSBT_TRANSIENTWINDOW,
-        );
-        let applied = if acrylic {
-            true
-        } else {
-            apply_legacy_acrylic(hwnd)
-        };
+        // GPUI's WindowBackgroundAppearance::Blurred initializes Acrylic.
+        // Apply the custom tint unconditionally; DWM success alone does not
+        // prove that the client area actually became frosted.
+        let applied = apply_legacy_acrylic(hwnd);
 
         // Preserve native caption buttons and hit-testing; tune only non-client
         // colors so the titlebar belongs with the dark glass client area.
