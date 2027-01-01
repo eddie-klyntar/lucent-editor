@@ -101,7 +101,7 @@ struct DocumentTab {
 
 impl DocumentTab {
     fn is_dirty(&self, cx: &gpui::App) -> bool {
-        self.editor.read(cx).value().to_string() != self.saved_content
+        self.editor.read(cx).value() != self.saved_content
     }
 
     fn current_text(&self, cx: &gpui::App) -> String {
