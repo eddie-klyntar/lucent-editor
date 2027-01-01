@@ -21,7 +21,7 @@ The previous React/Vite/Tauri stack is preserved under
 The current native prototype includes:
 
 - A native GPUI application window with a centered initial work area, genuine Windows caption controls, and a custom LUCENT executable icon.
-- Windows 11 Mica Alt as the system backdrop, with layered translucent chrome, subtle edge highlights, and an understated blue-violet accent; the text canvas remains deliberately opaque for legibility.
+- Windows 11 Desktop Acrylic (DWM `DWMSBT_TRANSIENTWINDOW`) behind low-opacity GPUI glass layers, with a restrained blue-violet tint, fine specular edges and a deliberately opaque editor canvas. Windows 10 uses the legacy Acrylic composition fallback where supported. The app keeps native caption controls and embeds its own multi-resolution icon.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
 - New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
 - A multiline text surface with a dedicated GPUI-painted line-number gutter.
@@ -85,6 +85,8 @@ crates/lucent-core/ active file engine
 legacy/tauri-react/ preserved former React + Vite + Tauri stack
 .github/workflows/ active native Windows build
 ```
+
+The shell requests a genuine Windows system material rather than simulating blur with alpha values alone. Desktop Acrylic requires Windows 11 build 22621 or later; older Windows builds use the legacy Acrylic composition effect where available. Windows can alter or disable backdrop materials based on power, contrast, accessibility, remote sessions and system policy.
 
 The editor renderer is the experiment's highest-risk component. Do not mark
 Unicode bidi, selection, syntax highlighting, large-file performance or

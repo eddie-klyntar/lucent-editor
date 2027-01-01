@@ -45,9 +45,9 @@ pub fn run() {
                     cx,
                 )),
                 window_min_size: Some(size(px(960.), px(620.))),
-                // Windows 11 Mica Alt provides the actual system backdrop.
-                // The shell below uses translucent surfaces to let it show.
-                window_background: WindowBackgroundAppearance::MicaAltBackdrop,
+                // The HWND is made transparent here. windows_backdrop applies real Desktop
+                // Acrylic through DWM once the native window exists.
+                window_background: WindowBackgroundAppearance::Transparent,
                 app_id: Some("com.lucent.editor".into()),
                 // Keep the genuine Windows caption controls and hit-testing.
                 // Do not draw a fake titlebar over the native control area.
@@ -66,6 +66,7 @@ pub fn run() {
                 let _ = window_handle.update(cx, |view, window, cx| {
                     view.focus_editor(window, cx);
                     cx.activate(true);
+                    crate::windows_backdrop::apply_to_lucent_window();
                 });
             }
         })
@@ -539,10 +540,10 @@ impl Render for LucentApp {
                 .items_center()
                 .gap(px(9.))
                 .rounded_md()
-                .bg(rgba(if active { 0x25436bc9 } else { 0x172b4390 }))
+                .bg(rgba(if active { 0x91b2ef75 } else { 0x8aa6d328 }))
                 .border_1()
-                .border_color(rgba(if active { 0x9eb7ff88 } else { 0xd2e3ff25 }))
-                .hover(|style| style.bg(rgba(0x2b405988)))
+                .border_color(rgba(if active { 0xe4efffa0 } else { 0xdceaff46 }))
+                .hover(|style| style.bg(rgba(0xabc5ed48)))
                 .on_click(cx.listener(move |this, _event, window, cx| {
                     this.activate_tab(index, window, cx);
                 }))
@@ -581,10 +582,16 @@ impl Render for LucentApp {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgba(0x0a1322b8))
+            .bg(rgba(0x09131c18))
             .text_color(rgb(TEXT))
             .font_family("Segoe UI Variable")
             .text_size(px(13.))
+            .child(
+                div()
+                    .h(px(1.))
+                    .w_full()
+                    .bg(rgba(0xf1f6ff74)),
+            )
             .on_action(cx.listener(|this, _: &SaveDocument, window, cx| {
                 this.save_document(window, cx)
             }))
@@ -604,10 +611,10 @@ impl Render for LucentApp {
                     .flex()
                     .items_center()
                     .justify_between()
-                    .bg(rgba(0x173657ab))
+                    .bg(rgba(0x28435f58))
                     .border_t_1()
                     .border_b_1()
-                    .border_color(rgba(0xdce9ff30))
+                    .border_color(rgba(0xe8f1ff62))
                     .child(
                         div()
                             .flex()
@@ -620,9 +627,9 @@ impl Render for LucentApp {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .bg(rgba(0x355dcca8))
+                                    .bg(rgba(0x7698d95d))
                                     .border_1()
-                                    .border_color(rgba(0xe0eaff80))
+                                    .border_color(rgba(0xf0f5ffb0))
                                     .child(
                                         div()
                                             .text_color(rgb(0xf3f6ff))
@@ -659,20 +666,20 @@ impl Render for LucentApp {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .bg(rgba(0x1b3450a5))
+                    .bg(rgba(0x29446045))
                     .border_b_1()
-                    .border_color(rgba(0xdce9ff28))
+                    .border_color(rgba(0xe6f0ff50))
                     .child(
                         div()
                             .id("new-button")
                             .px(px(13.))
                             .py(px(8.))
                             .rounded_lg()
-                            .bg(rgba(0x263b55cc))
+                            .bg(rgba(0x98b4d128))
                             .border_1()
-                            .border_color(rgba(0xc1d6f01e))
+                            .border_color(rgba(0xe5eeff64))
                             .text_color(rgb(TEXT))
-                            .hover(|style| style.bg(rgba(0x344d6bcc)))
+                            .hover(|style| style.bg(rgba(0x8aabe34c)))
                             .child("New tab")
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.new_document(window, cx)
@@ -684,11 +691,11 @@ impl Render for LucentApp {
                             .px(px(13.))
                             .py(px(8.))
                             .rounded_lg()
-                            .bg(rgba(0x263b55cc))
+                            .bg(rgba(0x98b4d128))
                             .border_1()
-                            .border_color(rgba(0xc1d6f01e))
+                            .border_color(rgba(0xe5eeff64))
                             .text_color(rgb(TEXT))
-                            .hover(|style| style.bg(rgba(0x344d6bcc)))
+                            .hover(|style| style.bg(rgba(0x8aabe34c)))
                             .child("Open")
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.open_document(window, cx)
@@ -714,11 +721,11 @@ impl Render for LucentApp {
                             .px(px(13.))
                             .py(px(8.))
                             .rounded_lg()
-                            .bg(rgba(0x263b55cc))
+                            .bg(rgba(0x98b4d128))
                             .border_1()
-                            .border_color(rgba(0xc1d6f01e))
+                            .border_color(rgba(0xe5eeff64))
                             .text_color(rgb(TEXT))
-                            .hover(|style| style.bg(rgba(0x344d6bcc)))
+                            .hover(|style| style.bg(rgba(0x8aabe34c)))
                             .child("Save As")
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.save_as(window, cx)
@@ -741,9 +748,9 @@ impl Render for LucentApp {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .bg(rgba(0x152943a2))
+                    .bg(rgba(0x1b33463e))
                     .border_b_1()
-                    .border_color(rgba(0xdce9ff25))
+                    .border_color(rgba(0xdbeaff48))
                     .children(tabs)
                     .child(
                         div()
@@ -754,7 +761,7 @@ impl Render for LucentApp {
                             .justify_center()
                             .rounded_md()
                             .text_color(rgb(MUTED))
-                            .hover(|style| style.bg(rgba(0x31496699)).text_color(rgb(TEXT)))
+                            .hover(|style| style.bg(rgba(0xc4d8f044)).text_color(rgb(TEXT)))
                             .child("+")
                             .on_click(cx.listener(|this, _event, window, cx| {
                                 this.new_document(window, cx)
@@ -787,9 +794,9 @@ impl Render for LucentApp {
                     .flex()
                     .items_center()
                     .gap(px(14.))
-                    .bg(rgba(0x17314aa0))
+                    .bg(rgba(0x1d3a5047))
                     .border_t_1()
-                    .border_color(rgba(0xdce9ff25))
+                    .border_color(rgba(0xdbeaff48))
                     .child(
                         div()
                             .text_color(rgb(MUTED))

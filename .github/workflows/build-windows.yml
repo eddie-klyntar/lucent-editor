@@ -90,7 +90,8 @@ jobs:
           or WebView2. The former Tauri stack is preserved under legacy/tauri-react.
 
           Included: native Windows caption controls, embedded LUCENT icon,
-          Windows 11 Mica Alt glass surfaces, multi-document tabs, separate
+          Windows 11 Desktop Acrylic / Windows 10 Acrylic fallback, embedded app icon,
+          multi-document tabs, separate
           per-tab editing buffers, native file dialogs, save, line numbers,
           and grapheme-aware cursor movement.
 

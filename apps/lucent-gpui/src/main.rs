@@ -2,6 +2,7 @@
 
 mod app;
 mod editor;
+mod windows_backdrop;
 
 use gpui::actions;
 
