@@ -212,10 +212,7 @@ impl Editor {
         self.reset_blink(cx);
         cx.notify();
     }
-
 }
-
-fn previous_boundary}
 
 fn previous_boundary(content: &str, offset: usize) -> usize {
     content
