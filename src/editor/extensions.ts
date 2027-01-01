@@ -31,7 +31,7 @@ export function buildExtensions(o: ExtensionOpts, language: Extension | null = n
     dropCursor(),
     EditorView.perLineTextDirection.of(true),
     EditorView.contentAttributes.of({ dir: "auto", spellcheck: "false" }),
-    ...(settings.autoClosePairs ? [closeBrackets({ brackets: ["(", "[", "{", "'", '"', "`"] })] : []),
+    ...(settings.autoClosePairs ? [closeBrackets()] : []),
     ...(settings.autocomplete ? [autocompletion({
       override: [localCompletionSource(o.languageId)],
       activateOnTyping: true,
