@@ -60,8 +60,6 @@ pub fn run() {
     });
 }
 
-struct LucentApp
-
 struct LucentApp {
     editor: gpui::Entity<Editor>,
     _editor_subscription: gpui::Subscription,
