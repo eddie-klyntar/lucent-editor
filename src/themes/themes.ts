@@ -83,7 +83,7 @@ const SYNTAX_ROLES: SynRole[] = [
   "operator", "tag", "attribute", "constant", "heading", "link",
 ];
 const isHexColor = (value: unknown): value is string =>
-  typeof value === "string" && /^#[\\da-f]{6}(?:[\\da-f]{2})?$/i.test(value);
+  typeof value === "string" && /^#[\da-f]{6}(?:[\da-f]{2})?$/i.test(value);
 
 /** Validate user-defined palettes before they reach CSS or persisted settings. */
 export function normaliseCustomThemes(value: unknown): ThemeDef[] {

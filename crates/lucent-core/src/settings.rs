@@ -14,6 +14,9 @@ pub const STYLES: &[&str] = &["minimal", "balanced", "compact", "comfortable", "
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub theme: String,
+    pub custom_themes: Vec<serde_json::Value>,
+    pub auto_close_pairs: bool,
+    pub autocomplete: bool,
     pub style: String,
     pub glass_opacity: f64,
     pub native_blur: bool,
@@ -45,6 +48,9 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: "obsidian-glass".into(),
+            custom_themes: Vec::new(),
+            auto_close_pairs: true,
+            autocomplete: true,
             style: "balanced".into(),
             glass_opacity: 0.82,
             native_blur: true,
@@ -79,7 +85,20 @@ impl Settings {
     /// Clamp/repair values; unknown theme/style/encoding fall back to defaults.
     pub fn validated(mut self) -> Self {
         let d = Settings::default();
-        if !THEMES.contains(&self.theme.as_str()) { self.theme = d.theme; }
+        self.custom_themes.retain(|theme| {
+            let Some(id) = theme.get("id").and_then(serde_json::Value::as_str) else { return false; };
+            id.starts_with("custom-")
+                && id.len() <= 64
+                && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && serde_json::to_vec(theme).map_or(false, |bytes| bytes.len() <= 12 * 1024)
+        });
+        self.custom_themes.truncate(24);
+        if serde_json::to_vec(&self.custom_themes).map_or(true, |bytes| bytes.len() > 256 * 1024) {
+            self.custom_themes.clear();
+        }
+        let custom_theme_exists = self.custom_themes.iter()
+            .any(|theme| theme.get("id").and_then(serde_json::Value::as_str) == Some(self.theme.as_str()));
+        if !THEMES.contains(&self.theme.as_str()) && !custom_theme_exists { self.theme = d.theme; }
         if !STYLES.contains(&self.style.as_str()) { self.style = d.style; }
         if !self.glass_opacity.is_finite() { self.glass_opacity = d.glass_opacity; }
         self.glass_opacity = self.glass_opacity.clamp(0.30, 1.0);
@@ -124,4 +143,34 @@ pub fn store(path: &Path, settings: &Settings) -> Result<(), crate::error::Lucen
     std::fs::write(&tmp, json)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::Settings;
+
+    #[test]
+    fn older_settings_files_receive_new_editor_defaults() {
+        let settings: Settings = serde_json::from_str(r#"{"theme":"nord"}"#).unwrap();
+        assert!(settings.auto_close_pairs);
+        assert!(settings.autocomplete);
+        assert!(settings.custom_themes.is_empty());
+        assert_eq!(settings.validated().theme, "nord");
+    }
+
+    #[test]
+    fn a_saved_custom_theme_can_be_selected() {
+        let mut settings = Settings::default();
+        settings.theme = "custom-copper".into();
+        settings.custom_themes.push(serde_json::json!({"id":"custom-copper","name":"Copper"}));
+        assert_eq!(settings.validated().theme, "custom-copper");
+    }
+
+    #[test]
+    fn unknown_custom_theme_ids_are_rejected() {
+        let mut settings = Settings::default();
+        settings.theme = "custom-missing".into();
+        assert_eq!(settings.validated().theme, "obsidian-glass");
+    }
 }
