@@ -1,6 +1,23 @@
 export type Confidence = "bom" | "validated" | "heuristic" | "default";
 export type Eol = "lf" | "crlf" | "cr";
 
+export type ThemeRole =
+  | "keyword" | "string" | "number" | "comment" | "function" | "type"
+  | "variable" | "operator" | "tag" | "attribute" | "constant" | "heading" | "link";
+
+export interface CustomTheme {
+  id: string;
+  name: string;
+  dark: boolean;
+  canvas: string;
+  glass: string;
+  editor: string;
+  text: string;
+  muted: string;
+  accent: string;
+  syntax: Record<ThemeRole, string>;
+}
+
 export interface FileMeta {
   size: number;
   mtimeMs: number | null;
@@ -91,6 +108,9 @@ export interface AppInfo { version: string; os: string; arch: string }
 
 export interface Settings {
   theme: string;
+  customThemes: CustomTheme[];
+  autoClosePairs: boolean;
+  autocomplete: boolean;
   style: string;
   glassOpacity: number;
   nativeBlur: boolean;

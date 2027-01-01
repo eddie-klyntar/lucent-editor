@@ -1,4 +1,5 @@
 import type { Eol, Settings } from "./types";
+import { normaliseCustomThemes } from "./themes/themes";
 
 export const SUPPORTED_ENCODINGS: { label: string; name: string }[] = [
   { label: "utf-8", name: "UTF-8" },
@@ -41,6 +42,9 @@ export const FONT_STACKS: { label: string; value: string }[] = [
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "obsidian-glass",
+  customThemes: [],
+  autoClosePairs: true,
+  autocomplete: true,
   style: "balanced",
   glassOpacity: 0.82,
   nativeBlur: true,
@@ -73,6 +77,9 @@ export function clampSettings(s: Settings): Settings {
   const clamp = (v: number, lo: number, hi: number) =>
     Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
   const out = { ...s };
+  out.customThemes = normaliseCustomThemes((s as Partial<Settings>).customThemes);
+  out.autoClosePairs = typeof s.autoClosePairs === "boolean" ? s.autoClosePairs : d.autoClosePairs;
+  out.autocomplete = typeof s.autocomplete === "boolean" ? s.autocomplete : d.autocomplete;
   out.glassOpacity = clamp(s.glassOpacity, 0.3, 1);
   out.blurIntensity = Math.round(clamp(s.blurIntensity, 0, 48));
   out.uiScale = clamp(s.uiScale, 0.85, 1.5);

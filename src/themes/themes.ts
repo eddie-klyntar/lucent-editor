@@ -1,21 +1,9 @@
 import { ensureContrast, flatten, mixHex, rgba } from "../utils/contrast";
+import type { CustomTheme, ThemeRole } from "../types";
 
-export type SynRole =
-  | "keyword" | "string" | "number" | "comment" | "function" | "type"
-  | "variable" | "operator" | "tag" | "attribute" | "constant" | "heading" | "link";
+export type SynRole = ThemeRole;
 
-export interface ThemeDef {
-  id: string;
-  name: string;
-  dark: boolean;
-  canvas: string;
-  glass: string;   // 8-digit hex with alpha
-  editor: string;  // 8-digit hex, high alpha
-  text: string;
-  muted: string;
-  accent: string;
-  syntax: Record<SynRole, string>;
-}
+export interface ThemeDef extends CustomTheme {}
 
 const S = (
   keyword: string, string: string, number: string, comment: string, fn: string,
@@ -89,7 +77,61 @@ export const THEMES: ThemeDef[] = [
 ];
 
 export const THEME_IDS = THEMES.map((t) => t.id);
-export const getTheme = (id: string): ThemeDef => THEMES.find((t) => t.id === id) ?? THEMES[0];
+
+const SYNTAX_ROLES: SynRole[] = [
+  "keyword", "string", "number", "comment", "function", "type", "variable",
+  "operator", "tag", "attribute", "constant", "heading", "link",
+];
+const isHexColor = (value: unknown): value is string =>
+  typeof value === "string" && /^#[\\da-f]{6}(?:[\\da-f]{2})?$/i.test(value);
+
+/** Validate user-defined palettes before they reach CSS or persisted settings. */
+export function normaliseCustomThemes(value: unknown): ThemeDef[] {
+  if (!Array.isArray(value)) return [];
+  const base = THEMES[0];
+  const result: ThemeDef[] = [];
+  const seen = new Set<string>();
+  for (const raw of value.slice(0, 24)) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    const id = typeof item.id === "string" ? item.id : "";
+    const name = typeof item.name === "string" ? item.name.trim().slice(0, 32) : "";
+    if (!/^custom-[a-z0-9-]{1,54}$/.test(id) || seen.has(id) || !name) continue;
+    const syntaxInput = item.syntax && typeof item.syntax === "object"
+      ? item.syntax as Record<string, unknown> : {};
+    const syntax = {} as Record<SynRole, string>;
+    for (const role of SYNTAX_ROLES) {
+      syntax[role] = isHexColor(syntaxInput[role]) ? syntaxInput[role] : base.syntax[role];
+    }
+    result.push({
+      id, name, dark: typeof item.dark === "boolean" ? item.dark : true,
+      canvas: isHexColor(item.canvas) ? item.canvas : base.canvas,
+      glass: isHexColor(item.glass) ? item.glass : base.glass,
+      editor: isHexColor(item.editor) ? item.editor : base.editor,
+      text: isHexColor(item.text) ? item.text : base.text,
+      muted: isHexColor(item.muted) ? item.muted : base.muted,
+      accent: isHexColor(item.accent) ? item.accent : base.accent,
+      syntax,
+    });
+    seen.add(id);
+  }
+  return result;
+}
+
+export function createStarterTheme(id: string): ThemeDef {
+  return {
+    id, name: "Untitled palette", dark: true,
+    canvas: "#11131A", glass: "#1B202CDE", editor: "#0D1018F5",
+    text: "#E8EBF2", muted: "#9299A8", accent: "#E0A458",
+    syntax: S(
+      "#C792EA", "#C3E88D", "#F78C6C", "#697386", "#82AAFF", "#FFCB6B",
+      "#D6DEEB", "#89DDFF", "#F07178", "#FFCB6B", "#F78C6C", "#82AAFF", "#89DDFF",
+    ),
+  };
+}
+
+export const getTheme = (id: string, customThemes: readonly ThemeDef[] = []): ThemeDef =>
+  customThemes.find((t) => t.id === id) ?? THEMES.find((t) => t.id === id) ?? THEMES[0];
 
 /** Build the full semantic token map for a theme. Pure; used by tests too. */
 export function buildThemeVars(theme: ThemeDef, opts: { opacity: number; highContrast: boolean }): Record<string, string> {
