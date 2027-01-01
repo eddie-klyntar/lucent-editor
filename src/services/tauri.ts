@@ -42,10 +42,29 @@ export const windowControls = {
   },
 };
 
-export async function openFilesDialog(): Promise<string[]> {
+const OPEN_FILE_EXTENSIONS = [
+  "txt", "text", "log", "md", "markdown", "mdx", "json", "jsonc", "jsonl", "yaml", "yml",
+  "toml", "ini", "cfg", "conf", "env", "html", "htm", "xml", "css", "scss", "sass",
+  "js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "py", "pyi", "rs", "go",
+  "java", "c", "h", "cpp", "cc", "cxx", "hpp", "cs", "sql", "sh", "bash", "zsh",
+  "ps1", "psm1", "psd1", "php", "rb", "kt", "kts", "swift", "lua", "diff", "patch",
+  "coffee", "dart", "hs", "lhs", "jl", "pl", "pm", "scala", "proto", "groovy", "gradle",
+  "clj", "cljc", "edn", "pas", "cbl", "cob", "f", "f90", "f95", "for", "cmake",
+];
+
+export async function openFilesDialog(defaultPath?: string): Promise<string[]> {
   if (!isTauri()) return [];
   const { open } = await dlg();
-  const res = await open({ multiple: true, directory: false, title: "Open files" });
+  const res = await open({
+    multiple: true,
+    directory: false,
+    title: "Open files",
+    defaultPath,
+    filters: [
+      { name: "Text, Markdown & source files", extensions: OPEN_FILE_EXTENSIONS },
+      { name: "All files", extensions: ["*"] },
+    ],
+  });
   if (!res) return [];
   return Array.isArray(res) ? res : [res];
 }
@@ -57,11 +76,17 @@ export async function openFolderDialog(): Promise<string | null> {
   return typeof res === "string" ? res : null;
 }
 
-export async function saveDialog(defaultName: string, ext: string | null): Promise<string | null> {
+export async function saveDialog(defaultPath: string, ext: string | null): Promise<string | null> {
   if (!isTauri()) return null;
   const { save } = await dlg();
-  const filters = ext ? [{ name: `${ext.toUpperCase()} file`, extensions: [ext] }, { name: "All files", extensions: ["*"] }] : undefined;
-  return save({ defaultPath: defaultName, title: "Save As", filters });
+  const filters = ext
+    ? [
+        { name: `${ext.toUpperCase()} file`, extensions: [ext] },
+        { name: "Text & source files", extensions: OPEN_FILE_EXTENSIONS },
+        { name: "All files", extensions: ["*"] },
+      ]
+    : [{ name: "All files", extensions: ["*"] }];
+  return save({ defaultPath, title: "Save document as…", filters });
 }
 
 export async function copyText(text: string): Promise<void> {

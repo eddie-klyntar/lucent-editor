@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { THEMES, buildThemeVars, getTheme } from "./themes";
+import { THEMES, buildThemeVars, createStarterTheme, getTheme, normaliseCustomThemes } from "./themes";
 import { applyTheme } from "./apply";
 import { contrastRatio, flatten } from "../utils/contrast";
 
@@ -47,5 +47,15 @@ describe("themes", () => {
 
   it("unknown theme ids fall back to the default", () => {
     expect(getTheme("does-not-exist").id).toBe("obsidian-glass");
+  });
+
+  it("validates and resolves independent custom palettes", () => {
+    const draft = createStarterTheme("custom-studio-test");
+    draft.syntax.keyword = "#123456";
+    const custom = normaliseCustomThemes([draft, { id: "bad id", name: "Invalid" }]);
+    expect(custom).toHaveLength(1);
+    expect(custom[0].syntax.keyword).toBe("#123456");
+    expect(getTheme("custom-studio-test", custom).canvas).toBe("#11131A");
+    expect(getTheme("custom-studio-test").id).toBe("obsidian-glass");
   });
 });

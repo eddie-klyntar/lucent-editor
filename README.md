@@ -10,16 +10,23 @@ plain text, logs, unknown text formats, and safe read-only binary inspection.
 
 - Custom title bar, compact toolbar, document tabs, status bar, floating command
   palette (`Ctrl+Shift+P`), settings surface.
-- **Ten themes** (Obsidian Glass, Midnight Blue, Aurora, Nord, Dracula, Monokai,
-  Arctic Light, Solarized Light, Paper, Rose Quartz) driven by shared semantic
-  tokens; **five interface styles** (Minimal, Balanced, Compact, Comfortable,
-  Focus) that change density and visible chrome. Both persist.
+- **Ten built-in themes** plus up to 24 fully editable custom palettes. The
+  theme studio exposes independent app-surface and 13 syntax-token colours;
+  custom palettes persist in the normal settings file. Five interface styles
+  (Minimal, Balanced, Compact, Comfortable, Focus) independently change chrome density.
 - Liquid-glass surfaces with a native Windows acrylic backdrop
   (`window-vibrancy`) and a CSS fallback; opacity, blur, reduced-motion and
   high-contrast controls.
 - CodeMirror 6 editing: undo/redo, find/replace (case/whole-word/regex), go to
   line, line numbers, word wrap, current-line highlight, bracket matching,
-  folding, tab width / spaces preference.
+  folding, automatic bracket/quote pairing, and offline document-aware
+  completions with Markdown and language snippets.
+- Bidirectional document text: per-line direction detection, browser shaping,
+  and font fallback for Arabic and Hebrew in mixed LTR/RTL paragraphs. The app
+  chrome remains left-to-right; no special RTL keyboard layout is required.
+- Expanded syntax modes: CoffeeScript, Dockerfile, CMake, Dart, Haskell, Julia,
+  Nginx, Perl, Scala, Protocol Buffers, Groovy/Gradle, Clojure/EDN, Pascal,
+  Fortran, and COBOL, loaded on demand.
 - Real New / Open / Save / Save As / Close with unsaved-change confirmation,
   canonical-path tab deduplication, session restore, and recovery snapshots.
 - **Universal opening:** byte-level classification in Rust (BOM detection,
@@ -42,13 +49,16 @@ plain text, logs, unknown text formats, and safe read-only binary inspection.
 - Binary inspector is **read-only**. No binary editing.
 - JSONC uses the JavaScript grammar as a documented approximation.
 - Languages without a verified grammar fall back to plain text (never fake
-  highlighting). Supported: Markdown, JSON, YAML, TOML, INI/properties, HTML,
-  XML, CSS, SCSS, JS/JSX/TS/TSX, Python, Rust, Go, Java, C/C++, C#, SQL, Shell,
-  PowerShell, PHP, Ruby, Kotlin, Swift, Lua, Diff.
+  highlighting). Additional modes are listed above. JSONC still uses the JS
+  grammar as a documented approximation.
 - Mixed-line-ending files: saving normalises to the selected EOL (shown in the
   status bar). Byte-for-byte fidelity is only promised for unmodified files.
 - External-change detection is focus-based, not a filesystem watcher.
 - No Markdown split preview yet (deferred until core integrity is proven).
+- Completion is deliberately local and deterministic: document vocabulary,
+  common language snippets, and bracket pairing. No bundled neural model is
+  claimed; a compact model can be evaluated later against latency, memory,
+  quality, and download-size targets before making it part of the installer.
 
 ## Windows runtime prerequisite
 

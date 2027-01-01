@@ -83,7 +83,11 @@ export const useDocsStore = create<DocsState>((set, get) => ({
   },
 
   openDialog: async () => {
-    const paths = await openFilesDialog();
+    const active = get().active();
+    const activePath = active?.path ?? null;
+    const activeDirectory = activePath?.replace(/[\\/][^\\/]*$/, "") || null;
+    const defaultPath = activeDirectory ?? useUiStore.getState().workspace ?? undefined;
+    const paths = await openFilesDialog(defaultPath);
     for (const p of paths) await get().openPath(p);
   },
 
@@ -233,7 +237,7 @@ export const useDocsStore = create<DocsState>((set, get) => ({
     const d = get().textDoc(id);
     if (!d) return false;
     const ext = extOf(d.name) || "txt";
-    const target = await saveDialog(d.name, ext);
+    const target = await saveDialog(d.path ?? d.name, ext);
     if (!target) return false;
     const encoding = !d.exact && !d.lossyAck ? "utf-8" : d.encoding;
     const ok = await doSave(id, target, false, encoding);
