@@ -440,8 +440,11 @@ fn settings_validation_clamps_and_repairs() {
 fn settings_and_session_round_trip() {
     let d = tempdir().unwrap();
     let p = d.path().join("settings.json");
-    let mut s = settings::Settings::default();
-    s.theme = "nord".into(); s.style = "compact".into();
+    let s = settings::Settings {
+        theme: "nord".into(),
+        style: "compact".into(),
+        ..settings::Settings::default()
+    };
     settings::store(&p, &s).unwrap();
     let loaded = settings::load(&p);
     assert!(!loaded.was_malformed);
