@@ -3,7 +3,7 @@ import type { CustomTheme, ThemeRole } from "../types";
 
 export type SynRole = ThemeRole;
 
-export interface ThemeDef extends CustomTheme {}
+export type ThemeDef = CustomTheme;
 
 const S = (
   keyword: string, string: string, number: string, comment: string, fn: string,
