@@ -173,14 +173,14 @@ mod platform {
         // SetWindowCompositionAttribute is resolved dynamically because it is an
         // exported user32 function that is not part of the stable Win32 SDK API.
         // SAFETY: user32.dll is loaded by every GPUI Windows desktop process.
-        let user32 = unsafe { GetModuleHandleA(b"user32.dll\0".as_ptr()) };
+        let user32 = unsafe { GetModuleHandleA(c"user32.dll".as_ptr().cast()) };
         if user32.is_null() {
             return false;
         }
 
         // SAFETY: The symbol name is NUL-terminated and the module handle is valid.
         let Some(raw_function) =
-            (unsafe { GetProcAddress(user32, b"SetWindowCompositionAttribute\0".as_ptr()) })
+            (unsafe { GetProcAddress(user32, c"SetWindowCompositionAttribute".as_ptr().cast()) })
         else {
             return false;
         };
