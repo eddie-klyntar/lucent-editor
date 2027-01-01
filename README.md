@@ -20,7 +20,9 @@ The previous React/Vite/Tauri stack is preserved under
 
 The current native prototype includes:
 
-- A native GPUI application window and opaque dark UI shell.
+- A native GPUI application window with an explicitly retained Windows system title bar.
+- A restrained, glass-inspired dark interface with layered chrome, soft borders, and an understated blue accent.
+- Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
 - New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
 - A multiline text surface with a dedicated GPUI-painted line-number gutter.
 - Grapheme-aware left/right/backspace/delete navigation, including combining
@@ -33,8 +35,9 @@ The current native prototype includes:
 
 This is a **framework and rendering experiment**, not yet a feature-complete
 replacement. Text selection, mouse-based caret positioning, find/replace,
-syntax highlighting, completion, multi-document editing, recovery/session UI,
-large-file preview and binary inspection are follow-up milestones. Arabic and
+syntax highlighting, completion, recovery/session UI, large-file preview and
+binary inspection are follow-up milestones. Dirty tabs are protected from
+accidental closure; the current close-tab flow asks you to save first. Arabic and
 Hebrew shaping must be manually tested on Windows before it is called
 production-ready.
 
