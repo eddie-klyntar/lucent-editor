@@ -90,7 +90,7 @@ impl Settings {
             id.starts_with("custom-")
                 && id.len() <= 64
                 && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-                && serde_json::to_vec(theme).map_or(false, |bytes| bytes.len() <= 12 * 1024)
+                && serde_json::to_vec(theme).is_ok_and(|bytes| bytes.len() <= 12 * 1024)
         });
         self.custom_themes.truncate(24);
         if serde_json::to_vec(&self.custom_themes).map_or(true, |bytes| bytes.len() > 256 * 1024) {
@@ -161,16 +161,20 @@ mod tests {
 
     #[test]
     fn a_saved_custom_theme_can_be_selected() {
-        let mut settings = Settings::default();
-        settings.theme = "custom-copper".into();
-        settings.custom_themes.push(serde_json::json!({"id":"custom-copper","name":"Copper"}));
+        let settings = Settings {
+            theme: "custom-copper".into(),
+            custom_themes: vec![serde_json::json!({"id":"custom-copper","name":"Copper"})],
+            ..Settings::default()
+        };
         assert_eq!(settings.validated().theme, "custom-copper");
     }
 
     #[test]
     fn unknown_custom_theme_ids_are_rejected() {
-        let mut settings = Settings::default();
-        settings.theme = "custom-missing".into();
+        let settings = Settings {
+            theme: "custom-missing".into(),
+            ..Settings::default()
+        };
         assert_eq!(settings.validated().theme, "obsidian-glass");
     }
 }
