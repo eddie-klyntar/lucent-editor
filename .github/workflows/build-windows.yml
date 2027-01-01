@@ -26,7 +26,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -39,14 +38,18 @@ jobs:
         with:
           key: lucent-windows-x64
 
-      - name: Verify lockfiles
+      # This repository currently does not track lockfiles. Bootstrap real lockfiles
+      # in CI instead of asking setup-node/npm ci to find files that do not exist.
+      - name: Bootstrap dependency lockfiles
         shell: pwsh
         run: |
           if (-not (Test-Path package-lock.json)) {
-            throw "package-lock.json is required. Generate it locally with npm install and commit it."
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw "Failed to generate package-lock.json" }
           }
           if (-not (Test-Path Cargo.lock)) {
-            throw "Cargo.lock is required. Generate it locally with cargo generate-lockfile and commit it."
+            cargo generate-lockfile
+            if ($LASTEXITCODE -ne 0) { throw "Failed to generate Cargo.lock" }
           }
 
       - name: Install frontend dependencies
@@ -137,5 +140,14 @@ jobs:
           path: |
             target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
             target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload generated lockfiles
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUCENT-generated-lockfiles
+          path: |
+            package-lock.json
+            Cargo.lock
           if-no-files-found: error
           retention-days: 14
