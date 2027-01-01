@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/schemas/
+portable/
+artifacts/
+*.log
+.DS_Store
+Thumbs.db
+.vite/
+coverage/

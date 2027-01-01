@@ -1,6 +1,14 @@
 [workspace]
-resolver = "2"
-members = ["crates/lucent-core", "src-tauri"]
+resolver = "3"
+members = [
+    "crates/lucent-core",
+    "apps/lucent-gpui",
+]
+exclude = ["legacy/tauri-react/src-tauri"]
+default-members = [
+    "crates/lucent-core",
+    "apps/lucent-gpui",
+]
 
 [profile.release]
 lto = "thin"

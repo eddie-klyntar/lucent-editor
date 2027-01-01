@@ -1,47 +1,34 @@
-# LUCENT — Implementation Status (honest ledger)
+# LUCENT — Implementation Status
 
-## Complete in source (Part 1 + Part 2)
-- Rust file engine `crates/lucent-core`: classification, encoding/BOM/EOL,
-  bounded range reads, atomic conflict-checked save (Win32 ReplaceFileW FFI),
-  cancellable chunked binary search, recovery, validated settings, session.
-  30 data-safety integration tests in `crates/lucent-core/tests/engine.rs`.
-- Tauri 2 shell `src-tauri`: 20 validated commands, raw-byte IPC range reads,
-  blocking-pool I/O, acrylic + rounded-corner platform module, restrictive
-  capabilities (no fs/shell plugin exposed), NSIS bundle config.
-- Full React/TS frontend: shell, CodeMirror 6 editor with per-tab undo history,
-  binary hex inspector, paged large-text preview, explorer, palette, settings,
-  dialogs, toasts, 10 themes, 5 styles, shortcuts, recovery/session effects.
-- Frontend tests: themes (incl. contrast), styles, docs store (dedup, lossy
-  guard, large-file gate, close confirm), settings clamping/persistence,
-  palette commands + fuzzy filter, hex utilities, language detection, TabStrip.
-- Windows GitHub Actions workflow: push/PR/manual; lockfile bootstrap; real
-  icon generation; typecheck/lint/test/build; fmt/clippy/test; release build;
-  portable ZIP + EXE + NSIS artifacts; lockfiles artifact. No secret token.
-- Icon generation script (deterministic Pillow) + committed SVG app mark.
-- README, CONTRIBUTING, LICENSE, .gitignore, eslint flat config.
+## Active GPUI migration
 
-## NOT executed in the authoring environment (no claims of success)
-- The sandbox lost its execution tool mid-project; containers also recycled
-  repeatedly earlier. Therefore **no** `cargo test`, `npm ci`, `tsc`, `eslint`,
-  `vitest`, `vite build`, or Windows build was run to completion here.
-- No source ZIP was produced or attached: no file-attachment mechanism exists
-  in this chat and external file hosts were unreachable/blocked.
-- `package-lock.json` / `Cargo.lock` could not be generated without npm/cargo;
-  the workflow generates them on first run and uploads them as the
-  `LUCENT-lockfiles` artifact to commit back.
+- [x] GPUI 0.3.0 application crate added under `apps/lucent-gpui`.
+- [x] Root Cargo workspace no longer includes the Tauri application.
+- [x] Previous React/Vite/Tauri implementation moved under
+      `legacy/tauri-react` and excluded from the workspace.
+- [x] Native GPUI window, solid dark shell, toolbar and document tab surface.
+- [x] Basic multiline text input and a line-number gutter painted by the GPUI
+      editor element (not HTML/CSS).
+- [x] Grapheme-aware horizontal navigation and deletion.
+- [x] New/Open/Save/Save As wired to native file dialogs and lucent-core.
+- [x] Lossy/read-only/binary/oversized cases are not silently treated as
+      ordinary editable text.
+- [x] Windows workflow now configures MSVC + Windows SDK, locates fxc.exe,
+      runs Cargo formatting/Clippy/tests, builds GPUI, and uploads EXE/ZIP.
+- [x] Legacy-only changes are ignored by the active workflow triggers.
 
-## Verification route
-GitHub Actions (`windows-latest`) is the source of truth: it runs every check
-and fails on real errors. First push → commit the uploaded lockfiles → re-run.
+## Prototype limitations
 
-## Known design limits (documented, not hidden)
-- Binary view read-only; JSONC via JS grammar; focus-based external-change
-  checks (no watcher dependency); mixed-EOL normalisation disclosed in UI;
-  Markdown preview deferred.
+- This is the first GPUI integration slice, not full feature parity.
+- Selection, mouse caret placement, multi-document tabs, syntax highlighting,
+  autocomplete, find/replace, recovery/session UI, paged large-file preview,
+  and binary inspection are not implemented in the GPUI UI yet.
+- RTL/complex-script shaping depends on GPUI's platform text system and still
+  requires manual Windows verification with Arabic/Hebrew mixed with LTR text.
+- No Windows Actions run has yet verified the first GPUI executable.
 
-## Next implementation steps
-1. Run the workflow; fix any compile/lint findings it reports (expected to be
-   minor; the code was written against verified APIs but not compiler-checked).
-2. Commit generated lockfiles; enable `cargo clippy -- -D warnings` once clean.
-3. Add a filesystem watcher (notify) if event-based external detection is wanted.
-4. Optional Markdown split preview after integrity is proven on real files.
+## Retained core
+
+The existing `crates/lucent-core` remains active and retains classification,
+encoding/BOM/EOL handling, bounded reads, atomic conflict-checked saves,
+recovery, settings, sessions, and its existing tests.

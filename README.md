@@ -1,107 +1,88 @@
-# LUCENT — Universal Text & Binary Editor
+# LUCENT — Native Rust desktop editor experiment
 
-A minimal, liquid-glass Windows editor for source code, configuration, Markdown,
-plain text, logs, unknown text formats, and safe read-only binary inspection.
+LUCENT is being rebuilt as a native desktop application using **Rust + GPUI**.
+The previous React/Vite/Tauri stack is preserved under
+[legacy/tauri-react](legacy/tauri-react/).
 
-**Stack:** Tauri 2 · Rust · React 19 · TypeScript (strict) · Vite · CodeMirror 6.
-**First-release target:** Windows 11 x64, built remotely by GitHub Actions.
+## Active architecture
 
-## Implemented features
+- **UI and rendering:** GPUI 0.3.0 + gpui_platform 0.3.0.
+- **Application language:** Rust (edition 2024).
+- **Document engine:** the existing, UI-independent `crates/lucent-core`
+  remains active. It owns file classification, encoding/BOM/EOL handling,
+  bounded reads, atomic conflict-checked saves, recovery, settings and session
+  persistence.
+- **Native dialogs:** rfd, using the platform's native file open/save dialogs.
+- **Windows renderer:** Win32 + Direct3D 11 + DirectWrite. No WebView2 runtime
+  is required for the GPUI application.
 
-- Custom title bar, compact toolbar, document tabs, status bar, floating command
-  palette (`Ctrl+Shift+P`), settings surface.
-- **Ten built-in themes** plus up to 24 fully editable custom palettes. The
-  theme studio exposes independent app-surface and 13 syntax-token colours;
-  custom palettes persist in the normal settings file. Five interface styles
-  (Minimal, Balanced, Compact, Comfortable, Focus) independently change chrome density.
-- Liquid-glass surfaces with a native Windows acrylic backdrop
-  (`window-vibrancy`) and a CSS fallback; opacity, blur, reduced-motion and
-  high-contrast controls.
-- CodeMirror 6 editing: undo/redo, find/replace (case/whole-word/regex), go to
-  line, line numbers, word wrap, current-line highlight, bracket matching,
-  folding, automatic bracket/quote pairing, and offline document-aware
-  completions with Markdown and language snippets.
-- Bidirectional document text: per-line direction detection, browser shaping,
-  and font fallback for Arabic and Hebrew in mixed LTR/RTL paragraphs. The app
-  chrome remains left-to-right; no special RTL keyboard layout is required.
-- Expanded syntax modes: CoffeeScript, Dockerfile, CMake, Dart, Haskell, Julia,
-  Nginx, Perl, Scala, Protocol Buffers, Groovy/Gradle, Clojure/EDN, Pascal,
-  Fortran, and COBOL, loaded on demand.
-- Real New / Open / Save / Save As / Close with unsaved-change confirmation,
-  canonical-path tab deduplication, session restore, and recovery snapshots.
-- **Universal opening:** byte-level classification in Rust (BOM detection,
-  UTF-8 validation, NUL/control heuristics, signature hints, `chardetng` legacy
-  guesses marked as guesses). Unknown valid text opens as plain text; binary
-  opens in a **read-only hex inspector** (16-byte rows, ASCII preview, 64-bit
-  offsets, paging, jump-to-offset, hex/ASCII search, copy).
-- Encoding safety: per-document encoding/BOM/EOL metadata; lossy decodes are
-  read-only until an explicit convert or Save As; unrepresentable characters
-  refuse the save instead of silently corrupting data.
-- Atomic, conflict-checked saves (temp file + flush + `ReplaceFileW` on Windows);
-  external-change detection on focus with Reload / Keep / Save As.
-- Large-file policy: ≤8 MiB fully editable; 8–64 MiB asks before a full load
-  (reduced highlighting); above that, a bounded read-only paged preview.
-  Thresholds are configurable.
-- Lazy workspace explorer with excluded folders; drag-and-drop opening.
+## First GPUI slice
 
-## Explicit limitations (first release)
+The current native prototype includes:
 
-- Binary inspector is **read-only**. No binary editing.
-- JSONC uses the JavaScript grammar as a documented approximation.
-- Languages without a verified grammar fall back to plain text (never fake
-  highlighting). Additional modes are listed above. JSONC still uses the JS
-  grammar as a documented approximation.
-- Mixed-line-ending files: saving normalises to the selected EOL (shown in the
-  status bar). Byte-for-byte fidelity is only promised for unmodified files.
-- External-change detection is focus-based, not a filesystem watcher.
-- No Markdown split preview yet (deferred until core integrity is proven).
-- Completion is deliberately local and deterministic: document vocabulary,
-  common language snippets, and bracket pairing. No bundled neural model is
-  claimed; a compact model can be evaluated later against latency, memory,
-  quality, and download-size targets before making it part of the installer.
+- A native GPUI application window and opaque dark UI shell.
+- New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
+- A multiline text surface with a dedicated GPUI-painted line-number gutter.
+- Grapheme-aware left/right/backspace/delete navigation, including combining
+  marks and emoji clusters.
+- Native text-input integration through GPUI's `EntityInputHandler`.
+- The existing core's safe text classification, encoding detection and
+  atomic conflict-checked save path.
+- Conservative file handling: lossy, read-only, binary and oversized files
+  are not silently opened as ordinary editable text.
 
-## Windows runtime prerequisite
+This is a **framework and rendering experiment**, not yet a feature-complete
+replacement. Text selection, mouse-based caret positioning, find/replace,
+syntax highlighting, completion, multi-document editing, recovery/session UI,
+large-file preview and binary inspection are follow-up milestones. Arabic and
+Hebrew shaping must be manually tested on Windows before it is called
+production-ready.
 
-LUCENT uses the system **Microsoft Edge WebView2 Runtime**, preinstalled on
-Windows 11. The app is not fully self-contained without it. The NSIS installer
-uses the silent `downloadBootstrapper`, so machines missing WebView2 fetch it
-from Microsoft during install (internet required). The portable EXE assumes
-WebView2 is present.
+## Preserved legacy application
 
-## Get the app from GitHub Actions (no local toolchain needed)
+The complete former web/Tauri source is kept in `legacy/tauri-react/`,
+including the React frontend, Vite configuration, CodeMirror implementation,
+Tauri Rust shell, capabilities, build config, icon generator, package manifest,
+and the previous Windows workflow snapshot. It is not a workspace member and
+is not referenced by the active GPUI build workflow.
 
-1. Create a GitHub repository (default branch **`main`**).
-2. **Extract the source ZIP and commit its contents to the repository root.**
-   `.github/workflows/build-windows.yml` must exist as a real file at that path.
-   Uploading `LUCENT-source.zip` as a single file does **not** unpack it and
-   will **not** activate the workflow.
-3. Push to `main`, open a PR targeting `main`, or run it manually:
-   **Actions → “Build Windows” → “Run workflow”.**
-4. Open the completed run → **Artifacts**:
-   - `LUCENT-windows-portable` → `LUCENT-portable-win-x64.zip`
-   - `LUCENT-windows-exe` → `LUCENT.exe`
-   - `LUCENT-windows-setup` → `LUCENT_0.1.0_x64-setup.exe`
-   - `LUCENT-lockfiles` → commit `package-lock.json` + `Cargo.lock` back into
-     the repo to make subsequent builds reproducible.
+To inspect the former stack, start at
+[legacy/tauri-react/README.md](legacy/tauri-react/README.md). It is a source
+archive; the active root workflow does not run npm, Vite, React or Tauri.
 
-No secret token is required for artifact upload.
+## Build on Windows
 
-### Troubleshooting a failed workflow
+Requirements:
 
-- **`npm ci` fails:** the lockfile bootstrap step generates it on first run;
-  re-run the workflow, then commit the uploaded lockfiles.
-- **Icon step fails:** ensure `scripts/generate-icons.py` is present; the step
-  installs Pillow automatically.
-- **Rust compile errors:** read the `cargo test` / `clippy` logs; the workflow
-  fails on real errors by design (no `continue-on-error`).
-- **Missing artifact:** check the “Package portable ZIP” step; it throws if the
-  EXE is absent rather than uploading an empty archive.
+- Stable Rust (MSVC target).
+- Visual Studio C++ Build Tools and a Windows 10/11 SDK.
+- Windows SDK `fxc.exe` (used by GPUI to compile shaders for release).
 
-## Local development (optional, for contributors)
+Local commands from the repository root:
 
-```bash
-npm install
-npm run dev          # browser preview (Rust engine not connected)
-npm run tauri dev    # full app (requires Rust + Node locally)
-npm run typecheck && npm run lint && npm run test
-python scripts/generate-icons.py
+```powershell
+rustup update stable
+rustup target add x86_64-pc-windows-msvc
+cargo fmt --all -- --check
+cargo test --workspace
+cargo run -p lucent-gpui
+cargo build --release -p lucent-gpui
+```
+
+GitHub Actions uses `windows-latest`, configures the MSVC environment, locates
+`fxc.exe`, runs formatting/Clippy/tests, builds the standalone
+`LUCENT.exe`, and uploads standalone and portable artifacts. Changes confined
+to `legacy/tauri-react/**` do not trigger that workflow.
+
+## Repository layout
+
+```text
+apps/lucent-gpui/   active GPUI application
+crates/lucent-core/ active file engine
+legacy/tauri-react/ preserved former React + Vite + Tauri stack
+.github/workflows/ active native Windows build
+```
+
+The editor renderer is the experiment's highest-risk component. Do not mark
+Unicode bidi, selection, syntax highlighting, large-file performance or
+document integrity complete until each is explicitly tested on Windows.

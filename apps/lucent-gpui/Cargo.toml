@@ -1,0 +1,17 @@
+[package]
+name = "lucent-gpui"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+description = "LUCENT native desktop editor experiment built with GPUI"
+
+[[bin]]
+name = "LUCENT"
+path = "src/main.rs"
+
+[dependencies]
+gpui = { version = "=0.3.0", default-features = false }
+gpui_platform = { version = "=0.3.0", default-features = false }
+lucent-core = { path = "../../crates/lucent-core" }
+rfd = { version = "=0.18.0", default-features = false, features = ["common-controls-v6"] }
+unicode-segmentation = "1.10"

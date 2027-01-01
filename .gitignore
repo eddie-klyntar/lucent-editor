@@ -1,11 +1,9 @@
-node_modules/
-dist/
-target/
-src-tauri/gen/schemas/
-portable/
-artifacts/
+/target/
+**/target/
+legacy/tauri-react/node_modules/
+legacy/tauri-react/dist/
+legacy/tauri-react/.vite/
+legacy/tauri-react/coverage/
 *.log
 .DS_Store
 Thumbs.db
-.vite/
-coverage/
