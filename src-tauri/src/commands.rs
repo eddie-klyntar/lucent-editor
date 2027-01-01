@@ -88,18 +88,16 @@ fn installed_fonts_from_registry() -> Vec<String> {
     let mut families = BTreeSet::new();
     for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
         if let Ok(key) = RegKey::predef(hive).open_subkey(FONT_KEY) {
-            for entry in key.enum_values() {
-                if let Ok((display_name, _)) = entry {
-                    let mut family = display_name.trim();
-                    for suffix in SUFFIXES {
-                        if let Some(stripped) = family.strip_suffix(suffix) {
-                            family = stripped.trim();
-                            break;
-                        }
+            for (display_name, _) in key.enum_values().flatten() {
+                let mut family = display_name.trim();
+                for suffix in SUFFIXES {
+                    if let Some(stripped) = family.strip_suffix(suffix) {
+                        family = stripped.trim();
+                        break;
                     }
-                    if !family.is_empty() {
-                        families.insert(family.to_owned());
-                    }
+                }
+                if !family.is_empty() {
+                    families.insert(family.to_owned());
                 }
             }
         }
@@ -125,9 +123,9 @@ fn fallback_font_families() -> Vec<String> {
 pub async fn list_installed_fonts() -> Vec<String> {
     #[cfg(windows)]
     {
-        return tauri::async_runtime::spawn_blocking(installed_fonts_from_registry)
+        tauri::async_runtime::spawn_blocking(installed_fonts_from_registry)
             .await
-            .unwrap_or_else(|_| fallback_font_families());
+            .unwrap_or_else(|_| fallback_font_families())
     }
 
     #[cfg(not(windows))]
