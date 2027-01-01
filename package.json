@@ -61,5 +61,8 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "eslint-plugin-react-hooks": "^7.1.1"
+  },
+  "overrides": {
+    "@csstools/css-color-parser": "4.2.8"
   }
 }
