@@ -41,7 +41,7 @@ function documentWords(context: CompletionContext, prefix: string): Completion[]
   if (prefix.length < 2) return [];
   const sample = context.state.doc.sliceString(0, 300_000);
   const counts = new Map<string, number>();
-  const pattern = /[\p{L}_$][\p{L}\p{N}_$-]{1,}/gu;
+  const pattern = /[\p{L}_$][\p{L}\p{M}\p{N}_$-]{1,}/gu;
   for (const match of sample.matchAll(pattern)) {
     const word = match[0];
     if (word === prefix || !word.toLocaleLowerCase().startsWith(prefix.toLocaleLowerCase())) continue;
@@ -56,7 +56,7 @@ function documentWords(context: CompletionContext, prefix: string): Completion[]
 /** Offline, document-aware suggestions. No model, network request, or telemetry. */
 export function localCompletionSource(languageId: string): CompletionSource {
   return (context) => {
-    const match = context.matchBefore(/[\p{L}\p{N}_$-]*/u);
+    const match = context.matchBefore(/[\p{L}\p{M}\p{N}_$-]*/u);
     if ((!match || match.from === match.to) && !context.explicit) return null;
     const prefix = match?.text ?? "";
     const from = match?.from ?? context.pos;
@@ -73,6 +73,6 @@ export function localCompletionSource(languageId: string): CompletionSource {
       if (!seen.has(item.label.toLocaleLowerCase())) options.push(item);
     }
     if (!options.length) return null;
-    return { from, options: options.slice(0, 18), validFor: /[\p{L}\p{N}_$-]*/u };
+    return { from, options: options.slice(0, 18), validFor: /[\p{L}\p{M}\p{N}_$-]*/u };
   };
 }
