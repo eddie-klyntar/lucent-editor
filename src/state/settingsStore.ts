@@ -19,7 +19,7 @@ interface SettingsState {
 let persistTimer: number | null = null;
 
 function applyAll(s: Settings) {
-  applyTheme(s.theme, s.glassOpacity, s.highContrast);
+  applyTheme(s.theme, s.glassOpacity, s.highContrast, s.customThemes);
   applyStyle(s.style, s.reducedMotion, s.uiScale);
   document.documentElement.style.setProperty("--blur", `${s.nativeBlur ? Math.min(s.blurIntensity, 28) : s.blurIntensity}px`);
   document.documentElement.style.setProperty("--font-editor", `${s.fontFamily}, "Segoe UI", Tahoma, Arial, sans-serif`);
@@ -30,7 +30,7 @@ function applyAll(s: Settings) {
 
 async function syncGlass(s: Settings) {
   const mode = s.nativeBlur ? "acrylic" : "none";
-  const ok = await setGlass(mode, glassTint(s.theme, s.glassOpacity));
+  const ok = await setGlass(mode, glassTint(s.theme, s.glassOpacity, s.customThemes));
   useUiStore.getState().setNativeGlass(ok);
   document.documentElement.dataset.glass = ok ? "native" : "css";
 }
@@ -60,7 +60,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const next = clampSettings({ ...get().settings, ...partial });
     set({ settings: next });
     applyAll(next);
-    if ("nativeBlur" in partial || "glassOpacity" in partial || "theme" in partial) void syncGlass(next);
+    if ("nativeBlur" in partial || "glassOpacity" in partial || "theme" in partial || "customThemes" in partial) void syncGlass(next);
     if (persistTimer !== null) window.clearTimeout(persistTimer);
     persistTimer = window.setTimeout(() => {
       backend.saveSettings(next).catch((e) =>
