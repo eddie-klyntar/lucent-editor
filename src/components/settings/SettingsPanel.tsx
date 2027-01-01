@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useSettingsStore } from "../../state/settingsStore";
 import { useUiStore } from "../../state/uiStore";
-import { THEMES } from "../../themes/themes";
+import { ThemeStudio } from "./ThemeStudio";
 import { STYLES } from "../../styles/styles";
 import { Field, SelectRow, Slider, Toggle } from "../common/controls";
 import { EOL_OPTIONS, SUPPORTED_ENCODINGS } from "../../constants";
 import { backend } from "../../services/backend";
 import type { AppInfo, Eol } from "../../types";
-import { rgba } from "../../utils/contrast";
+ 
 
 function fontFamilyName(stack: string): string {
   return stack.split(",")[0]?.trim().replace(/^["']|["']$/g, "") ?? "Cascadia Code";
@@ -84,20 +84,7 @@ export function SettingsPanel() {
           <div className="settings-content">
             {section === "appearance" ? (
               <>
-                <Field label="Theme" hint="Themes change colour and glass tint across the whole app.">
-                  <div className="theme-grid">
-                    {THEMES.map((t) => (
-                      <button key={t.id} type="button" className={`theme-card${settings.theme === t.id ? " active" : ""}`} onClick={() => update({ theme: t.id })} aria-pressed={settings.theme === t.id}>
-                        <span className="theme-swatch" style={{ background: rgba(t.canvas) }}>
-                          <span className="swatch-glass" style={{ background: rgba(t.glass) }} />
-                          <span className="swatch-accent" style={{ background: rgba(t.accent) }} />
-                          <span className="swatch-text" style={{ background: rgba(t.text) }} />
-                        </span>
-                        <span className="theme-name">{t.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                </Field>
+                <ThemeStudio />
                 <Field label="Interface style" hint="Styles change density and visible chrome, independently of theme.">
                   <div className="style-grid">
                     {STYLES.map((s) => (
@@ -146,6 +133,8 @@ export function SettingsPanel() {
                 <Toggle label="Line numbers" checked={settings.lineNumbers} onChange={(v) => update({ lineNumbers: v })} />
                 <Toggle label="Word wrap" checked={settings.wordWrap} onChange={(v) => update({ wordWrap: v })} />
                 <Toggle label="Highlight current line" checked={settings.highlightCurrentLine} onChange={(v) => update({ highlightCurrentLine: v })} />
+                <Toggle label="Auto-close brackets, braces & quotes" hint="Automatically inserts the matching closing delimiter." checked={settings.autoClosePairs} onChange={(v) => update({ autoClosePairs: v })} />
+                <Toggle label="Local completion suggestions" hint="Suggest words from this document and common Markdown / language snippets. Offline, with no document upload." checked={settings.autocomplete} onChange={(v) => update({ autocomplete: v })} />
               </>
             ) : null}
 
