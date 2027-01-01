@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use gpui::{
-    Context, CursorStyle, KeyBinding, Render, SharedString, StyleRefinement, Window, WindowOptions,
+    Context, CursorStyle, KeyBinding, Render, SharedString, Window, WindowOptions,
     div, prelude::*, px, rgb, size,
 };
 use gpui_platform::application;
@@ -10,7 +10,7 @@ use lucent_core::{
     file_engine::{self, FileMeta, OpenOutcome, OpenPolicy},
     save::{self, SaveRequest},
 };
-use rfd::FileDialog;
+use rfd::AsyncFileDialog;
 
 use crate::editor::{Editor, standard_actions};
 use crate::{NewDocument, OpenDocument, SaveDocument};
@@ -38,17 +38,29 @@ pub fn run() {
             KeyBinding::new("ctrl-o", OpenDocument, Some("Lucent")),
             KeyBinding::new("ctrl-s", SaveDocument, Some("Lucent")),
         ]);
-        cx.open_window(
+
+        // GPUI does not automatically focus a nested custom text input when the
+        // native window opens. Wait for the window handle, then focus it.
+        let opening = cx.open_window(
             WindowOptions {
                 window_min_size: Some(size(px(960.), px(620.))),
                 ..Default::default()
             },
             |window, cx| cx.new(|cx| LucentApp::new(window, cx)),
-        )
-        .detach_and_log_err(cx);
-        cx.activate(true);
+        );
+        cx.spawn(async move |cx| {
+            if let Ok(window_handle) = opening.await {
+                let _ = window_handle.update(cx, |view, window, cx| {
+                    view.focus_editor(window, cx);
+                    cx.activate(true);
+                });
+            }
+        })
+        .detach();
     });
 }
+
+struct LucentApp
 
 struct LucentApp {
     editor: gpui::Entity<Editor>,
@@ -88,9 +100,15 @@ impl LucentApp {
         self.current_text(cx) != self.saved_content
     }
 
-    fn new_document(&mut self, cx: &mut Context<Self>) {
+    fn focus_editor(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let focus_handle = self.editor.read(cx).focus_handle.clone();
+        window.focus(&focus_handle, cx);
+    }
+
+    fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_dirty(cx) {
             self.message = "Unsaved changes — save this document before creating another.".into();
+            self.focus_editor(window, cx);
             cx.notify();
             return;
         }
@@ -100,33 +118,74 @@ impl LucentApp {
         self.encoding = "utf-8".into();
         self.bom = false;
         self.eol = LineEnding::Lf;
-        self.editor.update(cx, |editor, cx| editor.set_text(String::new(), cx));
+        self.editor.update(cx, |editor, cx| {
+            editor.set_text(String::new(), window, cx);
+        });
         self.message = "New document".into();
+        self.focus_editor(window, cx);
         cx.notify();
     }
 
-    fn open_document(&mut self, cx: &mut Context<Self>) {
+    fn open_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_dirty(cx) {
             self.message = "Unsaved changes — save this document before opening another.".into();
+            self.focus_editor(window, cx);
             cx.notify();
             return;
         }
-        let Some(path) = FileDialog::new()
-            .add_filter(
-                "Text and source files",
-                &[
-                    "txt", "md", "markdown", "log", "rs", "toml", "json", "yaml", "yml",
-                    "xml", "html", "css", "js", "ts", "py", "go", "c", "cpp", "h", "hpp",
-                    "java", "cs", "sql", "sh", "ps1", "ini", "cfg", "conf",
-                ],
-            )
-            .add_filter("All files", &["*"])
-            .pick_file()
-        else {
-            return;
-        };
 
-        match file_engine::open_file(&path, OpenPolicy::default(), false) {
+        self.message = "Opening file…".into();
+        cx.notify();
+
+        // Keep the native dialog and the disk read off the UI event path.
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(file) = AsyncFileDialog::new()
+                .set_title("Open a text or source file")
+                .add_filter(
+                    "Text and source files",
+                    &[
+                        "txt", "md", "markdown", "log", "rs", "toml", "json", "yaml", "yml",
+                        "xml", "html", "css", "js", "ts", "py", "go", "c", "cpp", "h", "hpp",
+                        "java", "cs", "sql", "sh", "ps1", "ini", "cfg", "conf",
+                    ],
+                )
+                .add_filter("All files", &["*"])
+                .pick_file()
+                .await
+            else {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.message = "Open cancelled".into();
+                    this.focus_editor(window, cx);
+                    cx.notify();
+                });
+                return;
+            };
+
+            let path = file.path().to_path_buf();
+            let path_for_read = path.clone();
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    file_engine::open_file(&path_for_read, OpenPolicy::default(), false)
+                })
+                .await;
+
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.finish_open(path, result, window, cx);
+                this.focus_editor(window, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn finish_open(
+        &mut self,
+        path: PathBuf,
+        result: Result<OpenOutcome, lucent_core::LucentError>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match result {
             Ok(OpenOutcome::Text(document)) => {
                 if !document.exact {
                     self.message = "Lossy decoding detected. File was not opened for editing.".into();
@@ -139,7 +198,9 @@ impl LucentApp {
                     self.meta = Some(document.meta);
                     self.saved_content = document.content.clone();
                     self.path = Some(path);
-                    self.editor.update(cx, |editor, cx| editor.set_text(document.content, cx));
+                    self.editor.update(cx, |editor, cx| {
+                        editor.set_text(document.content, window, cx);
+                    });
                     self.message = "File opened · exact decoding".into();
                 }
             }
@@ -166,36 +227,50 @@ impl LucentApp {
         cx.notify();
     }
 
-    fn save_document(&mut self, cx: &mut Context<Self>) {
-        let path = match self.path.clone() {
-            Some(path) => path,
-            None => {
-                let Some(path) = FileDialog::new()
-                    .set_file_name("untitled.txt")
-                    .add_filter("Text files", &["txt", "md", "rs", "log"])
-                    .save_file()
-                else {
-                    return;
-                };
-                path
-            }
-        };
-        self.save_to(path, cx);
+    fn save_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(path) = self.path.clone() {
+            self.save_to(path, cx);
+            self.focus_editor(window, cx);
+        } else {
+            self.pick_save_path("untitled.txt".into(), window, cx);
+        }
     }
 
-    fn save_as(&mut self, cx: &mut Context<Self>) {
+    fn save_as(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let suggested = self.path.as_ref()
             .and_then(|path| path.file_name())
             .map(|name| name.to_string_lossy().to_string())
             .unwrap_or_else(|| "untitled.txt".into());
-        let Some(path) = FileDialog::new()
-            .set_file_name(&suggested)
-            .add_filter("Text files", &["txt", "md", "rs", "log"])
-            .save_file()
-        else {
-            return;
-        };
-        self.save_to(path, cx);
+        self.pick_save_path(suggested, window, cx);
+    }
+
+    fn pick_save_path(&mut self, suggested: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.message = "Choose a destination…".into();
+        cx.notify();
+
+        cx.spawn_in(window, async move |this, cx| {
+            let Some(file) = AsyncFileDialog::new()
+                .set_title("Save document")
+                .set_file_name(suggested)
+                .add_filter("Text files", &["txt", "md", "rs", "log"])
+                .save_file()
+                .await
+            else {
+                let _ = this.update_in(cx, |this, window, cx| {
+                    this.message = "Save cancelled".into();
+                    this.focus_editor(window, cx);
+                    cx.notify();
+                });
+                return;
+            };
+
+            let path = file.path().to_path_buf();
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.save_to(path, cx);
+                this.focus_editor(window, cx);
+            });
+        })
+        .detach();
     }
 
     fn save_to(&mut self, path: PathBuf, cx: &mut Context<Self>) {
@@ -266,7 +341,7 @@ impl Render for LucentApp {
             .track_focus(&focus_handle)
             .cursor(CursorStyle::IBeam)
             .map(standard_actions(editor.clone()))
-            .child(editor.clone().cached(StyleRefinement::default()));
+            .child(editor.clone());
 
         div()
             .id("lucent-root")
@@ -278,9 +353,9 @@ impl Render for LucentApp {
             .text_color(rgb(TEXT))
             .font_family("Segoe UI")
             .text_size(px(13.))
-            .on_action(cx.listener(|this, _: &SaveDocument, _window, cx| this.save_document(cx)))
-            .on_action(cx.listener(|this, _: &OpenDocument, _window, cx| this.open_document(cx)))
-            .on_action(cx.listener(|this, _: &NewDocument, _window, cx| this.new_document(cx)))
+            .on_action(cx.listener(|this, _: &SaveDocument, window, cx| this.save_document(window, cx)))
+            .on_action(cx.listener(|this, _: &OpenDocument, window, cx| this.open_document(window, cx)))
+            .on_action(cx.listener(|this, _: &NewDocument, window, cx| this.new_document(window, cx)))
             .child(
                 div()
                     .h(px(38.)).w_full().px(px(16.))
@@ -304,28 +379,28 @@ impl Render for LucentApp {
                             .bg(rgb(PANEL_LIGHT)).text_color(rgb(TEXT))
                             .hover(|style| style.bg(rgb(0x2b3b4f)))
                             .child("New")
-                            .on_click(cx.listener(|this, _event, _window, cx| this.new_document(cx))),
+                            .on_click(cx.listener(|this, _event, window, cx| this.new_document(window, cx))),
                     )
                     .child(
                         div().id("open-button").px(px(12.)).py(px(7.)).rounded_md()
                             .bg(rgb(PANEL_LIGHT)).text_color(rgb(TEXT))
                             .hover(|style| style.bg(rgb(0x2b3b4f)))
                             .child("Open")
-                            .on_click(cx.listener(|this, _event, _window, cx| this.open_document(cx))),
+                            .on_click(cx.listener(|this, _event, window, cx| this.open_document(window, cx))),
                     )
                     .child(
                         div().id("save-button").px(px(12.)).py(px(7.)).rounded_md()
                             .bg(rgb(ACCENT)).text_color(rgb(0x111722))
                             .hover(|style| style.bg(rgb(0xf08069)))
                             .child("Save")
-                            .on_click(cx.listener(|this, _event, _window, cx| this.save_document(cx))),
+                            .on_click(cx.listener(|this, _event, window, cx| this.save_document(window, cx))),
                     )
                     .child(
                         div().id("save-as-button").px(px(12.)).py(px(7.)).rounded_md()
                             .bg(rgb(PANEL_LIGHT)).text_color(rgb(TEXT))
                             .hover(|style| style.bg(rgb(0x2b3b4f)))
                             .child("Save As")
-                            .on_click(cx.listener(|this, _event, _window, cx| this.save_as(cx))),
+                            .on_click(cx.listener(|this, _event, window, cx| this.save_as(window, cx))),
                     )
                     .child(div().flex_1())
                     .child(div().text_color(rgb(MUTED)).text_xs().child("Ctrl+N  ·  Ctrl+O  ·  Ctrl+S")),

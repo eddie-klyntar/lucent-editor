@@ -84,12 +84,14 @@ impl Editor {
     }
 
     /// Replace the document contents after a successful file operation.
-    pub(crate) fn set_text(&mut self, text: String, cx: &mut Context<Self>) {
+    pub(crate) fn set_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.cursor = 0;
         self.value.update(cx, |value, cx| {
             *value = text;
             cx.notify();
         });
+        window.notify_text_input_changed(&self.focus_handle);
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
@@ -127,76 +129,93 @@ impl Editor {
         self._blink_task = Self::spawn_blink_task(cx);
     }
 
-    fn left(&mut self, _: &Left, _: &mut Window, cx: &mut Context<Self>) {
+    fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
         let content = self.text(cx);
         if self.cursor > 0 {
             self.cursor = previous_boundary(&content, self.cursor);
         }
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
 
-    fn right(&mut self, _: &Right, _: &mut Window, cx: &mut Context<Self>) {
+    fn right(&mut self, _: &Right, window: &mut Window, cx: &mut Context<Self>) {
         let content = self.text(cx);
         if self.cursor < content.len() {
             self.cursor = next_boundary(&content, self.cursor);
         }
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
 
-    fn home(&mut self, _: &Home, _: &mut Window, cx: &mut Context<Self>) {
-        self.cursor = 0;
+    fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
+        let content = self.text(cx);
+        let before = &content[..self.cursor.min(content.len())];
+        self.cursor = before.rfind('\n').map(|index| index + 1).unwrap_or(0);
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
 
-    fn end(&mut self, _: &End, _: &mut Window, cx: &mut Context<Self>) {
-        self.cursor = self.text(cx).len();
+    fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
+        let content = self.text(cx);
+        let after = &content[self.cursor.min(content.len())..];
+        self.cursor = self.cursor.min(content.len()) + after.find('\n').unwrap_or(after.len());
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
 
-    fn backspace(&mut self, _: &Backspace, _: &mut Window, cx: &mut Context<Self>) {
+    fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
         let content = self.text(cx);
         if self.cursor > 0 {
-            let prev = previous_boundary(&content, self.cursor);
+            let previous = previous_boundary(&content, self.cursor);
             let cursor = self.cursor;
-            self.value.update(cx, |s, cx| {
-                s.drain(prev..cursor);
+            self.value.update(cx, |text, cx| {
+                text.drain(previous..cursor);
                 cx.notify();
             });
-            self.cursor = prev;
+            self.cursor = previous;
         }
+        window.notify_text_input_changed(&self.focus_handle);
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
 
-    fn delete(&mut self, _: &Delete, _: &mut Window, cx: &mut Context<Self>) {
+    fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<Self>) {
         let content = self.text(cx);
         if self.cursor < content.len() {
             let next = next_boundary(&content, self.cursor);
             let cursor = self.cursor;
-            self.value.update(cx, |s, cx| {
-                s.drain(cursor..next);
+            self.value.update(cx, |text, cx| {
+                text.drain(cursor..next);
                 cx.notify();
             });
         }
+        window.notify_text_input_changed(&self.focus_handle);
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
 
-    pub(crate) fn insert_newline(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn insert_newline(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let cursor = self.cursor;
-        self.value.update(cx, |s, cx| {
-            s.insert(cursor, '\n');
+        self.value.update(cx, |text, cx| {
+            text.insert(cursor, '\n');
             cx.notify();
         });
         self.cursor += 1;
+        window.notify_text_input_changed(&self.focus_handle);
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
+
 }
+
+fn previous_boundary}
 
 fn previous_boundary(content: &str, offset: usize) -> usize {
     content
@@ -281,6 +300,27 @@ impl EntityInputHandler for Editor {
         })
     }
 
+    fn set_selected_text_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let content = self.text(cx);
+        let range = range_from_utf16(&content, &range_utf16);
+        self.cursor = range.end.min(content.len());
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify();
+    }
+
+    fn text_length_utf16(
+        &mut self,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(self.text(cx).encode_utf16().count())
+    }
+
     fn marked_text_range(
         &self,
         _window: &mut Window,
@@ -289,13 +329,16 @@ impl EntityInputHandler for Editor {
         None
     }
 
-    fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.notify_text_input_changed(&self.focus_handle);
+        cx.notify();
+    }
 
     fn replace_text_in_range(
         &mut self,
         range_utf16: Option<Range<usize>>,
         new_text: &str,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let content = self.text(cx);
@@ -310,6 +353,8 @@ impl EntityInputHandler for Editor {
             *s = new_content;
             cx.notify();
         });
+        window.notify_text_input_changed(&self.focus_handle);
+        window.notify_text_selection_changed(&self.focus_handle);
         self.reset_blink(cx);
         cx.notify();
     }
@@ -583,7 +628,7 @@ pub(crate) fn standard_actions<E: InteractiveElement>(
             })
             .on_action({
                 let editor = editor.clone();
-                move |_a: &Enter, _window, cx| editor.update(cx, |e, cx| e.insert_newline(cx))
+                move |_a: &Enter, window, cx| editor.update(cx, |e, cx| e.insert_newline(window, cx))
             })
             .on_action(move |a: &Delete, window, cx| {
                 editor.update(cx, |e, cx| e.delete(a, window, cx))
