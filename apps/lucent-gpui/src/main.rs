@@ -4,7 +4,7 @@ mod app;
 
 use gpui::actions;
 
-actions!(lucent, [NewDocument, OpenDocument, SaveDocument]);
+actions!(lucent, [NewDocument, OpenDocument, SaveDocument, ToggleTheme]);
 
 fn main() {
     app::run();
