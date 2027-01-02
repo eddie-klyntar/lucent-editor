@@ -139,27 +139,72 @@ struct LucentApp {
 
 impl LucentApp {
     fn editor_language(path: Option<&Path>) -> Option<&'static str> {
-        let extension = path?.extension()?.to_str()?.to_ascii_lowercase();
+        let path = path?;
+        let file_name = path.file_name()?.to_str()?.to_ascii_lowercase();
+
+        // A few important source/build files have no useful extension.
+        match file_name.as_str() {
+            "dockerfile" | "containerfile" => return Some("dockerfile"),
+            "makefile" | "gnumakefile" | "justfile" => return Some("make"),
+            "cmakelists.txt" => return Some("cmake"),
+            _ if file_name.starts_with("dockerfile.") => return Some("dockerfile"),
+            _ => {}
+        }
+
+        let extension = path.extension()?.to_str()?.to_ascii_lowercase();
         Some(match extension.as_str() {
             "rs" => "rust",
-            "md" | "markdown" => "markdown",
-            "json" => "json",
+            "md" | "markdown" | "mdx" => "markdown",
+            "json" | "jsonc" | "json5" | "jsonl" => "json",
             "toml" => "toml",
             "yaml" | "yml" => "yaml",
             "js" | "jsx" | "mjs" | "cjs" => "javascript",
             "ts" | "tsx" => "typescript",
-            "py" => "python",
-            "html" | "htm" => "html",
-            "css" | "scss" => "css",
-            "xml" => "xml",
+            "py" | "pyi" | "pyw" => "python",
+            "html" | "htm" | "xhtml" => "html",
+            "css" | "scss" | "less" => "css",
+            "xml" | "svg" => "xml",
             "sql" => "sql",
             "go" => "go",
             "java" => "java",
+            "kt" | "kts" => "kotlin",
+            "swift" => "swift",
             "c" | "h" => "c",
-            "cpp" | "cc" | "cxx" | "hpp" => "cpp",
-            "sh" | "bash" => "bash",
-            "ps1" => "powershell",
+            "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" => "cpp",
+            "cs" => "csharp",
+            "rb" => "ruby",
+            "php" | "phtml" => "php",
+            "pl" | "pm" => "perl",
             "lua" => "lua",
+            "dart" => "dart",
+            "scala" => "scala",
+            "groovy" | "gradle" => "groovy",
+            "hs" | "lhs" => "haskell",
+            "ex" | "exs" => "elixir",
+            "erl" | "hrl" => "erlang",
+            "ml" | "mli" => "ocaml",
+            "fs" | "fsx" => "fsharp",
+            "clj" | "cljs" | "cljc" | "edn" => "clojure",
+            "r" => "r",
+            "jl" => "julia",
+            "graphql" | "gql" => "graphql",
+            "proto" => "proto",
+            "sh" | "bash" | "zsh" => "bash",
+            "fish" => "fish",
+            "ps1" | "psm1" | "psd1" => "powershell",
+            "bat" | "cmd" => "batch",
+            "ini" | "cfg" | "conf" => "ini",
+            "properties" => "java-properties",
+            "diff" | "patch" => "diff",
+            "tex" => "latex",
+            "nix" => "nix",
+            "hcl" | "tf" => "hcl",
+            "vim" => "vim",
+            "asm" | "s" => "asm",
+            "cmake" => "cmake",
+            "sol" => "solidity",
+            "vue" => "vue",
+            "svelte" => "svelte",
             _ => return None,
         })
     }
@@ -353,9 +398,17 @@ impl LucentApp {
                 .add_filter(
                     "Text and source files",
                     &[
-                        "txt", "md", "markdown", "log", "rs", "toml", "json", "yaml", "yml",
-                        "xml", "html", "css", "js", "ts", "py", "go", "c", "cpp", "h", "hpp",
-                        "java", "cs", "sql", "sh", "ps1", "ini", "cfg", "conf",
+                        "txt", "md", "markdown", "mdx", "log", "rs", "toml", "json", "jsonc",
+                        "json5", "jsonl", "yaml", "yml", "xml", "svg", "html", "htm", "xhtml",
+                        "css", "scss", "less", "js", "jsx", "mjs", "cjs", "ts", "tsx", "py",
+                        "pyi", "pyw", "go", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
+                        "java", "kt", "kts", "swift", "cs", "rb", "php", "phtml", "pl", "pm",
+                        "lua", "dart", "scala", "groovy", "gradle", "hs", "lhs", "ex", "exs",
+                        "erl", "hrl", "ml", "mli", "fs", "fsx", "clj", "cljs", "cljc", "edn",
+                        "r", "jl", "graphql", "gql", "proto", "sql", "sh", "bash", "zsh", "fish",
+                        "ps1", "psm1", "psd1", "bat", "cmd", "ini", "cfg", "conf", "properties",
+                        "diff", "patch", "tex", "nix", "hcl", "tf", "vim", "asm", "s", "cmake",
+                        "sol", "vue", "svelte",
                     ],
                 )
                 .add_filter("All files", &["*"])
@@ -497,7 +550,16 @@ impl LucentApp {
             let Some(file) = AsyncFileDialog::new()
                 .set_title("Save document")
                 .set_file_name(suggested)
-                .add_filter("Text files", &["txt", "md", "rs", "log"])
+                .add_filter(
+                    "Text and source files",
+                    &[
+                        "txt", "md", "rs", "toml", "json", "yaml", "yml", "xml", "html", "css",
+                        "js", "jsx", "ts", "tsx", "py", "go", "c", "cpp", "h", "hpp", "java",
+                        "kt", "swift", "cs", "rb", "php", "sql", "sh", "ps1", "lua", "dart",
+                        "scala", "hs", "ex", "erl", "clj", "r", "jl", "proto", "graphql",
+                    ],
+                )
+                .add_filter("All files", &["*"])
                 .save_file()
                 .await
             else {
