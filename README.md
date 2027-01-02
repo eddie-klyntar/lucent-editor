@@ -24,7 +24,8 @@ The current native prototype includes:
 - Deliberately opaque light and dark workspaces. Light mode uses a white editor canvas/gutter, a subtle parchment current line and parchment chrome; dark mode uses `#252527` for the continuous editor/gutter surface, `#2a2a2c` for the active line and tab surface, and `#272729` for chrome. Line numbers are deliberately muted, active line numbers are stronger, and the single Action Blue remains the interactive accent. The selected theme is saved in the user's configuration directory; no Acrylic or translucent chrome is used.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
 - New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S. The Light / Dark switch is in the tab/action strip and can also be toggled with Ctrl+Shift+T.
-- GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping and native text input, with Syntect-backed syntax highlighting for mapped source-language extensions.
+- Optional offline word prediction, adapted from Ferrite's small statistical model and integrated through GPUI Kit's existing completion-provider interface. **Local Off** is the default. Turning **Local On** learns from currently open documents and subsequently opened documents plus words completed while typing. Prefix completions and next-word ghost suggestions are local-only; no text is sent over the network. The model is saved under the user's LUCENT configuration directory and can be erased with **Clear**.
+- GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping and native text input, with Syntect-backed syntax highlighting for mapped source-language extensions. Recognized code files also use GPUI Kit's built-in automatic bracket/quote closing and smart indentation.
 - GPUI Kit buttons, TabBar and StatusBar replace the hand-built common controls.
 - The existing core's safe text classification, encoding detection and
   atomic conflict-checked save path.
@@ -34,9 +35,11 @@ The current native prototype includes:
 The file engine, document model, encoding and save/conflict logic remain LUCENT-owned. The editor widget and common controls are composed from GPUI Kit instead of being reimplemented locally.
 
 This is a **framework and rendering experiment**, not yet a feature-complete
-replacement. Broader language and filename detection, find/replace, completion,
-recovery/session UI, large-file preview, binary inspection and language-server
-integration are follow-up milestones. Dirty tabs are protected from
+replacement. Find/replace, language-server-backed completion and code actions,
+context-aware markup closing, recovery/session UI, mixed-line-ending-preserving
+edits, large-file preview and binary inspection remain follow-up milestones.
+Syntect provides highlighting but not the syntax-context information required
+for fully context-aware pairing inside strings and comments. Dirty tabs are protected from
 accidental closure; the current close-tab flow asks you to save first. Arabic and
 Hebrew shaping must be manually tested on Windows before it is called
 production-ready.
