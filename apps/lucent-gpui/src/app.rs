@@ -1,30 +1,247 @@
 use std::{
+    cell::{Cell, RefCell},
     env, fs,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::Arc,
 };
 
 use gpui::{
     Context, Focusable, KeyBinding, Render, SharedString, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowOptions, div,
+    Task, WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowOptions, div,
     prelude::*, px, rgb, relative, size,
 };
 use gpui_platform::application;
 use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
-    input::{Editor as CodeEditor, EditorState, TabSize},
+    input::{
+        CompletionProvider, Editor as CodeEditor, EditorState, InlineCompletionContext,
+        InlineCompletionItem, InlineCompletionResponse, Rope, RopeExt, TabSize,
+    },
     status_bar::StatusBar,
     tab::{Tab, TabBar},
     theme::{Theme, ThemeMode},
 };
 use lucent_core::{
     encoding::LineEnding,
+    predictor::Predictor,
     file_engine::{self, FileMeta, OpenOutcome, OpenPolicy},
     save::{self, SaveRequest},
 };
 use rfd::AsyncFileDialog;
+use lsp_types::{
+    CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse,
+    InsertTextFormat,
+};
 
 use crate::{NewDocument, OpenDocument, SaveDocument, ToggleTheme};
+
+const PREDICTION_LEARN_LIMIT: usize = 1 << 20;
+const MAX_LOCAL_COMPLETIONS: usize = 8;
+
+fn predictor_path() -> Option<PathBuf> {
+    theme_preference_path().and_then(|path| path.parent().map(|dir| dir.join("word-model.bin")))
+}
+
+fn prediction_preference_path() -> Option<PathBuf> {
+    theme_preference_path().and_then(|path| dir_path(&path).map(|dir| dir.join("suggestions.txt")))
+}
+
+fn dir_path(path: &Path) -> Option<&Path> {
+    path.parent()
+}
+
+fn load_prediction_preference() -> bool {
+    prediction_preference_path()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|value| value.trim().parse::<bool>().ok())
+        .unwrap_or(true)
+}
+
+fn save_prediction_preference(enabled: bool) {
+    let Some(path) = prediction_preference_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, if enabled { "true" } else { "false" });
+}
+
+fn line_before_cursor(rope: &Rope, offset: usize) -> String {
+    let offset = offset.min(rope.len_bytes());
+    let point = rope.offset_to_point(offset);
+    let start = rope.line_start_offset(point.row);
+    rope.slice(start..offset).to_string()
+}
+
+fn is_prediction_word_char(ch: char) -> bool {
+    ch.is_alphanumeric() || ch == '_'
+}
+
+fn trailing_word(text: &str) -> (&str, usize) {
+    let start = text
+        .char_indices()
+        .rev()
+        .take_while(|(_, ch)| is_prediction_word_char(*ch))
+        .last()
+        .map_or(text.len(), |(index, _)| index);
+    (&text[start..], start)
+}
+
+struct LocalPredictorProvider {
+    model: Rc<RefCell<Predictor>>,
+    enabled: Rc<Cell<bool>>,
+    dirty: Rc<Cell<bool>>,
+    last_learned: RefCell<Option<(usize, String, String)>>,
+}
+
+impl LocalPredictorProvider {
+    fn new(
+        model: Rc<RefCell<Predictor>>,
+        enabled: Rc<Cell<bool>>,
+        dirty: Rc<Cell<bool>>,
+    ) -> Self {
+        Self {
+            model,
+            enabled,
+            dirty,
+            last_learned: RefCell::new(None),
+        }
+    }
+
+    fn learn_finished_word(&self, before: &str, offset: usize) {
+        if !self.enabled.get() {
+            return;
+        }
+        let Some(separator) = before.chars().next_back() else {
+            return;
+        };
+        if !matches!(separator, ' ' | '.' | ',' | ';' | '!' | '?' | ':') {
+            return;
+        }
+
+        let without_separator = &before[..before.len() - separator.len_utf8()];
+        let trimmed = without_separator.trim_end();
+        let (word, start) = trailing_word(trimmed);
+        if word.is_empty() || word.chars().any(char::is_numeric) {
+            return;
+        }
+        let earlier = trimmed[..start].trim_end();
+        let (previous, _) = trailing_word(earlier);
+        let previous = previous.to_string();
+        let word = word.to_string();
+        let key = (offset, previous.clone(), word.clone());
+        if self.last_learned.borrow().as_ref() == Some(&key) {
+            return;
+        }
+
+        self.model
+            .borrow_mut()
+            .learn_pair((!previous.is_empty()).then_some(previous.as_str()), &word);
+        self.last_learned.replace(Some(key));
+        self.dirty.set(true);
+    }
+
+    fn inline_item(text: String) -> InlineCompletionResponse {
+        InlineCompletionResponse::Array(vec![InlineCompletionItem {
+            insert_text: text,
+            filter_text: None,
+            range: None,
+            command: None,
+            insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
+        }])
+    }
+}
+
+impl CompletionProvider for LocalPredictorProvider {
+    fn completions(
+        &self,
+        rope: &Rope,
+        offset: usize,
+        _trigger: CompletionContext,
+        _window: &mut Window,
+        _cx: &mut gpui::App,
+    ) -> Task<anyhow::Result<CompletionResponse>> {
+        if !self.enabled.get() {
+            return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
+        }
+        let before = line_before_cursor(rope, offset);
+        let (prefix, _) = trailing_word(&before);
+        if prefix.chars().count() < 2 {
+            return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
+        }
+
+        let candidates = self
+            .model
+            .borrow_mut()
+            .complete(prefix, MAX_LOCAL_COMPLETIONS);
+        let items = candidates
+            .into_iter()
+            .map(|candidate| CompletionItem {
+                label: candidate.text.clone(),
+                kind: Some(CompletionItemKind::TEXT),
+                detail: Some("Learned locally".into()),
+                filter_text: Some(prefix.to_string()),
+                insert_text: Some(candidate.text),
+                sort_text: Some(format!("{:010}", u32::MAX - candidate.score)),
+                ..Default::default()
+            })
+            .collect();
+        Task::ready(Ok(CompletionResponse::Array(items)))
+    }
+
+    fn inline_completion(
+        &self,
+        rope: &Rope,
+        offset: usize,
+        _trigger: InlineCompletionContext,
+        _window: &mut Window,
+        _cx: &mut gpui::App,
+    ) -> Task<anyhow::Result<InlineCompletionResponse>> {
+        if !self.enabled.get() {
+            return Task::ready(Ok(InlineCompletionResponse::Array(Vec::new())));
+        }
+        let before = line_before_cursor(rope, offset);
+        self.learn_finished_word(&before, offset);
+
+        let (prefix, _) = trailing_word(&before);
+        if prefix.chars().count() >= 2 {
+            if let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned() {
+                if let Some(suffix) = candidate.text.strip_prefix(prefix) {
+                    if !suffix.is_empty() {
+                        return Task::ready(Ok(Self::inline_item(suffix.to_string())));
+                    }
+                }
+            }
+        }
+
+        // Ferrite's next-word completion: suggest one learned follower after a
+        // single space, as quiet inline text rather than a blocking popup.
+        if before.ends_with(' ') && !before.ends_with("  ") {
+            let trimmed = before.trim_end();
+            let (previous, _) = trailing_word(trimmed);
+            if !previous.is_empty() {
+                if let Some(candidate) = self.model.borrow().next_words(previous, 1).first() {
+                    return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
+                }
+            }
+        }
+
+        Task::ready(Ok(InlineCompletionResponse::Array(Vec::new())))
+    }
+
+    fn is_completion_trigger(
+        &self,
+        _offset: usize,
+        new_text: &str,
+        _cx: &mut gpui::App,
+    ) -> bool {
+        self.enabled.get()
+            && !new_text.is_empty()
+            && new_text.chars().all(is_prediction_word_char)
+    }
+}
 
 // Light and dark surfaces follow the supplied LUCENT design system.
 // Action Blue remains the single primary action color in both modes.
@@ -238,6 +455,14 @@ pub fn run() {
             KeyBinding::new("ctrl-shift-t", ToggleTheme, Some("Lucent")),
         ]);
 
+        let predictor = Rc::new(RefCell::new(
+            predictor_path()
+                .and_then(|path| Predictor::load(&path))
+                .unwrap_or_default(),
+        ));
+        let predictor_dirty = Rc::new(Cell::new(false));
+        let predictor_enabled = Rc::new(Cell::new(load_prediction_preference()));
+
         let opening = cx.open_window(
             WindowOptions {
                 // Start inside the visible work area rather than inheriting a
@@ -263,7 +488,21 @@ pub fn run() {
                 }),
                 ..Default::default()
             },
-            move |window, cx| cx.new(move |cx| LucentApp::new(window, cx, dark_mode)),
+            move |window, cx| {
+                let predictor = predictor.clone();
+                let predictor_dirty = predictor_dirty.clone();
+                let predictor_enabled = predictor_enabled.clone();
+                cx.new(move |cx| {
+                    LucentApp::new(
+                        window,
+                        cx,
+                        dark_mode,
+                        predictor,
+                        predictor_dirty,
+                        predictor_enabled,
+                    )
+                })
+            },
         );
 
         cx.spawn(async move |cx| {
@@ -316,6 +555,9 @@ struct LucentApp {
     message: String,
     dark_mode: bool,
     caption_revealed: bool,
+    predictor: Rc<RefCell<Predictor>>,
+    predictor_dirty: Rc<Cell<bool>>,
+    predictor_enabled: Rc<Cell<bool>>,
 }
 
 impl LucentApp {
@@ -395,35 +637,58 @@ impl LucentApp {
     fn create_editor_state(
         text: String,
         path: Option<&Path>,
+        predictor: &Rc<RefCell<Predictor>>,
+        predictor_dirty: &Rc<Cell<bool>>,
+        predictor_enabled: &Rc<Cell<bool>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Entity<EditorState> {
         let language = Self::editor_language(path);
-        cx.new(|cx| {
-            let state = EditorState::new(window, cx)
+        let predictor = predictor.clone();
+        let predictor_dirty = predictor_dirty.clone();
+        let predictor_enabled = predictor_enabled.clone();
+        cx.new(move |cx| {
+            let mut state = EditorState::new(window, cx)
                 .line_number(true)
                 .soft_wrap(true)
+                .auto_close(language.is_some())
+                .smart_indent(language.is_some())
                 .tab_size(TabSize {
                     tab_size: 4,
                     hard_tabs: false,
                 })
                 .placeholder("Start typing...")
                 .default_value(text);
-            match language {
-                Some(language) => state.language(language),
-                None => state,
+            if let Some(language) = language {
+                state = state.language(language);
             }
+            state.lsp_mut().completion_provider = Some(Rc::new(LocalPredictorProvider::new(
+                predictor.clone(),
+                predictor_enabled.clone(),
+                predictor_dirty.clone(),
+            )));
+            state
         })
     }
 
-    fn new(window: &mut Window, cx: &mut Context<Self>, dark_mode: bool) -> Self {
+    fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        dark_mode: bool,
+        predictor: Rc<RefCell<Predictor>>,
+        predictor_dirty: Rc<Cell<bool>>,
+        predictor_enabled: Rc<Cell<bool>>,
+    ) -> Self {
         let mut app = Self {
             tabs: Vec::new(),
             active_tab: 0,
             untitled_counter: 0,
-            message: "Ready".into(),
+            message: "Ready · local suggestions enabled".into(),
             dark_mode,
             caption_revealed: false,
+            predictor,
+            predictor_dirty,
+            predictor_enabled,
         };
         app.create_text_tab(
             NewTextDocument {
@@ -458,6 +723,9 @@ impl LucentApp {
         let editor = Self::create_editor_state(
             document.text.clone(),
             document.path.as_deref(),
+            &self.predictor,
+            &self.predictor_dirty,
+            &self.predictor_enabled,
             window,
             cx,
         );
@@ -540,6 +808,30 @@ impl LucentApp {
             "Light theme enabled".into()
         };
         cx.notify();
+    }
+
+    fn toggle_prediction(&mut self, cx: &mut Context<Self>) {
+        let enabled = !self.predictor_enabled.get();
+        self.predictor_enabled.set(enabled);
+        save_prediction_preference(enabled);
+        self.message = if enabled {
+            "Local word suggestions enabled".into()
+        } else {
+            "Local word suggestions paused".into()
+        };
+        cx.notify();
+    }
+
+    fn learn_from_document(&mut self, text: &str) {
+        if !self.predictor_enabled.get() || text.is_empty() {
+            return;
+        }
+        let mut end = text.len().min(PREDICTION_LEARN_LIMIT);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.predictor.borrow_mut().learn(&text[..end]);
+        self.predictor_dirty.set(true);
     }
 
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -664,9 +956,13 @@ impl LucentApp {
                         .map(|value| value.to_string_lossy().to_string())
                         .unwrap_or_else(|| "document.txt".into());
                     let content = document.content;
+                    self.learn_from_document(&content);
                     let editor = Self::create_editor_state(
                         content.clone(),
                         Some(path.as_path()),
+                        &self.predictor,
+                        &self.predictor_dirty,
+                        &self.predictor_enabled,
                         window,
                         cx,
                     );
@@ -1107,6 +1403,15 @@ impl Render for LucentApp {
                                     })),
                             )
                             .child(
+                                Button::new("prediction-toggle")
+                                    .label(if self.predictor_enabled.get() { "Suggest On" } else { "Suggest Off" })
+                                    .ghost()
+                                    .compact()
+                                    .on_click(cx.listener(|this, _event, _window, cx| {
+                                        this.toggle_prediction(cx);
+                                    })),
+                            )
+                            .child(
                                 Button::new("close-active-tab")
                                     .label("×")
                                     .ghost()
@@ -1140,6 +1445,18 @@ impl Render for LucentApp {
     }
 }
 
+
+
+
+impl Drop for LucentApp {
+    fn drop(&mut self) {
+        if self.predictor_dirty.get()
+            && let Some(path) = predictor_path()
+        {
+            let _ = self.predictor.borrow().save(&path);
+        }
+    }
+}
 
 #[cfg(test)]
 mod language_detection_tests {
