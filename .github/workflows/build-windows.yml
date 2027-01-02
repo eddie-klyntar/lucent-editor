@@ -92,9 +92,10 @@ jobs:
 
           Included: embedded LUCENT icon and hidden Windows caption with
           a 12px collapsible top-edge reveal, native drag/minimize/maximize/close hit zones, opaque
-          light/dark themes with a saved preference, GPUI Kit code editor and
-          reusable controls, Syntect highlighting, multi-document tabs, native
-          file dialogs and encoding-aware file handling.
+          light/dark themes with a saved preference, a unified editor/gutter
+          surface in both modes, subtle active-line and line-number styling,
+          GPUI Kit code editor and reusable controls, Syntect highlighting,
+          multi-document tabs, native file dialogs and encoding-aware handling.
 
           Follow-up work: broader language detection, find/replace, completion,
           recovery UI, language-server integration, and large-file/binary inspection.
