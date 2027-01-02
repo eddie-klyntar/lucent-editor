@@ -1604,7 +1604,9 @@ mod language_detection_tests {
     fn local_learning_handles_punctuation_and_deduplicates_a_boundary() {
         use std::{cell::{Cell, RefCell}, rc::Rc};
 
-        let model = Rc::new(RefCell::new(Predictor::new()));
+        let mut learned = Predictor::new();
+        learned.learn("one");
+        let model = Rc::new(RefCell::new(learned));
         let enabled = Rc::new(Cell::new(true));
         let dirty = Rc::new(Cell::new(false));
         let provider = super::LocalPredictorProvider::new(
