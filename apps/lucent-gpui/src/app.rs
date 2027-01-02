@@ -129,6 +129,14 @@ fn completed_word_boundary_offset(before: &str, cursor_offset: usize, prefix_sta
     cursor_offset.saturating_sub(before.len().saturating_sub(prefix_start))
 }
 
+#[derive(Clone)]
+struct CompletionModels {
+    model: Rc<RefCell<Predictor>>,
+    profile: Rc<RefCell<Option<DocumentProfile>>>,
+    enabled: Rc<Cell<bool>>,
+    dirty: Rc<Cell<bool>>,
+}
+
 struct LocalPredictorProvider {
     model: Rc<RefCell<Predictor>>,
     profile: Rc<RefCell<Option<DocumentProfile>>>,
@@ -297,12 +305,11 @@ impl CompletionProvider for LocalPredictorProvider {
                 .borrow()
                 .as_ref()
                 .and_then(|profile| profile.complete(prefix, 1).into_iter().next());
-            if let Some(candidate) = document_candidate {
-                if let Some(suffix) = candidate.text.strip_prefix(prefix) {
-                    if !suffix.is_empty() {
-                        return Task::ready(Ok(Self::inline_item(suffix.to_string())));
-                    }
-                }
+            if let Some(candidate) = document_candidate
+                && let Some(suffix) = candidate.text.strip_prefix(prefix)
+                && !suffix.is_empty()
+            {
+                return Task::ready(Ok(Self::inline_item(suffix.to_string())));
             }
 
             if self.enabled.get()
@@ -771,18 +778,12 @@ impl LucentApp {
     fn create_editor_state(
         text: String,
         path: Option<&Path>,
-        predictor: &Rc<RefCell<Predictor>>,
-        analysis_profile: Rc<RefCell<Option<DocumentProfile>>>,
-        predictor_dirty: &Rc<Cell<bool>>,
-        predictor_enabled: &Rc<Cell<bool>>,
+        completion: CompletionModels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Entity<EditorState> {
         let language = Self::editor_language(path);
-        let predictor = predictor.clone();
-        let analysis_profile = analysis_profile.clone();
-        let predictor_dirty = predictor_dirty.clone();
-        let predictor_enabled = predictor_enabled.clone();
+        let completion = completion.clone();
         cx.new(move |cx| {
             let mut state = EditorState::new(window, cx)
                 .line_number(true)
@@ -799,10 +800,10 @@ impl LucentApp {
                 state = state.language(language);
             }
             state.lsp_mut().completion_provider = Some(Rc::new(LocalPredictorProvider::new(
-                predictor.clone(),
-                analysis_profile.clone(),
-                predictor_enabled.clone(),
-                predictor_dirty.clone(),
+                completion.model.clone(),
+                completion.profile.clone(),
+                completion.enabled.clone(),
+                completion.dirty.clone(),
             )));
             state
         })
@@ -866,10 +867,12 @@ impl LucentApp {
         let editor = Self::create_editor_state(
             document.text.clone(),
             document.path.as_deref(),
-            &self.predictor,
-            analysis_profile.clone(),
-            &self.predictor_dirty,
-            &self.predictor_enabled,
+            CompletionModels {
+                model: self.predictor.clone(),
+                profile: analysis_profile.clone(),
+                enabled: self.predictor_enabled.clone(),
+                dirty: self.predictor_dirty.clone(),
+            },
             window,
             cx,
         );
@@ -1009,12 +1012,13 @@ impl LucentApp {
     }
 
     fn dismiss_document_analysis(&mut self, cx: &mut Context<Self>) {
-        if let Some(index) = self.active_index() {
-            if self.tabs[index].analysis_pending && !self.tabs[index].analysis_running {
-                self.tabs[index].analysis_pending = false;
-                self.message = "Document analysis skipped for this session".into();
-                cx.notify();
-            }
+        if let Some(index) = self.active_index()
+            && self.tabs[index].analysis_pending
+            && !self.tabs[index].analysis_running
+        {
+            self.tabs[index].analysis_pending = false;
+            self.message = "Document analysis skipped for this session".into();
+            cx.notify();
         }
     }
 
@@ -1224,10 +1228,12 @@ impl LucentApp {
                     let editor = Self::create_editor_state(
                         content.clone(),
                         Some(path.as_path()),
-                        &self.predictor,
-                        analysis_profile.clone(),
-                        &self.predictor_dirty,
-                        &self.predictor_enabled,
+                        CompletionModels {
+                            model: self.predictor.clone(),
+                            profile: analysis_profile.clone(),
+                            enabled: self.predictor_enabled.clone(),
+                            dirty: self.predictor_dirty.clone(),
+                        },
                         window,
                         cx,
                     );
