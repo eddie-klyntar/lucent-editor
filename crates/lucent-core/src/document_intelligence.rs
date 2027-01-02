@@ -436,7 +436,7 @@ impl DocumentProfile {
     pub fn corrections(&self, word: &str, limit: usize) -> Vec<Candidate> {
         let needle = word.to_lowercase();
         let length = needle.chars().count();
-        if limit == 0 || length < 4 || length > MAX_WORD_LENGTH {
+        if limit == 0 || !(4..=MAX_WORD_LENGTH).contains(&length) {
             return Vec::new();
         }
         let maximum = if length >= 8 { 2 } else { 1 };
