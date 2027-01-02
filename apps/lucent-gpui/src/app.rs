@@ -78,6 +78,10 @@ fn is_prediction_word_char(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_'
 }
 
+fn is_prediction_boundary(ch: char) -> bool {
+    matches!(ch, ' ' | '\t' | '\r' | '\n' | '.' | ',' | ';' | '!' | '?' | ':' | ')' | ']' | '}')
+}
+
 fn trailing_word(text: &str) -> (&str, usize) {
     let start = text
         .char_indices()
@@ -110,23 +114,23 @@ impl LocalPredictorProvider {
     }
 
     fn learn_finished_word(&self, before: &str, offset: usize) {
-        if !self.enabled.get() {
-            return;
-        }
-        let Some(separator) = before.chars().next_back() else {
-            return;
-        };
-        if !matches!(separator, ' ' | '.' | ',' | ';' | '!' | '?' | ':') {
+        if !self.enabled.get()
+            || !before
+                .chars()
+                .next_back()
+                .is_some_and(is_prediction_boundary)
+        {
             return;
         }
 
-        let without_separator = &before[..before.len() - separator.len_utf8()];
-        let trimmed = without_separator.trim_end();
+        // Strip a run of punctuation/whitespace, so "word, " and "word  "
+        // finish the same token as "word ".
+        let trimmed = before.trim_end_matches(is_prediction_boundary);
         let (word, start) = trailing_word(trimmed);
         if word.is_empty() || word.chars().any(char::is_numeric) {
             return;
         }
-        let earlier = trimmed[..start].trim_end();
+        let earlier = trimmed[..start].trim_end_matches(is_prediction_boundary);
         let (previous, _) = trailing_word(earlier);
         let previous = previous.to_string();
         let word = word.to_string();
@@ -1565,5 +1569,26 @@ mod language_detection_tests {
         assert_eq!(palette.editor_gutter_background(), palette.editor_bg);
         assert_eq!(palette.editor_active_line, 0xf5f5f7);
         assert_eq!(palette.chrome, 0xf5f5f7);
+    }
+
+    #[test]
+    fn local_learning_handles_punctuation_and_deduplicates_a_boundary() {
+        use std::{cell::{Cell, RefCell}, rc::Rc};
+
+        let model = Rc::new(RefCell::new(Predictor::new()));
+        let enabled = Rc::new(Cell::new(true));
+        let dirty = Rc::new(Cell::new(false));
+        let provider = super::LocalPredictorProvider::new(
+            model.clone(),
+            enabled,
+            dirty.clone(),
+        );
+
+        provider.learn_finished_word("one hello, ", 11);
+        provider.learn_finished_word("one hello, ", 11);
+
+        assert!(dirty.get());
+        assert_eq!(model.borrow().next_words("one", 1)[0].text, "hello");
+        assert_eq!(model.borrow().next_words("one", 1)[0].score, 1);
     }
 }
