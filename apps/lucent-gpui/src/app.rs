@@ -1128,10 +1128,17 @@ impl LucentApp {
                         .unwrap_or_else(|| "document.txt".into());
                     let content = document.content;
                     self.learn_from_document(&content);
+                    let loaded_profile = document_profile_path(&path)
+                        .and_then(|profile_path| DocumentProfile::load(&profile_path))
+                        .filter(|profile| profile.matches_content(&content));
+                    let analysis_pending = loaded_profile.is_none()
+                        && Self::should_offer_document_analysis(&content);
+                    let analysis_profile = Rc::new(RefCell::new(loaded_profile));
                     let editor = Self::create_editor_state(
                         content.clone(),
                         Some(path.as_path()),
                         &self.predictor,
+                        analysis_profile.clone(),
                         &self.predictor_dirty,
                         &self.predictor_enabled,
                         window,
@@ -1149,6 +1156,9 @@ impl LucentApp {
                         bom: document.bom,
                         eol: document.line_ending.unwrap_or(LineEnding::Lf),
                         meta: Some(document.meta),
+                        analysis_profile,
+                        analysis_pending,
+                        analysis_running: false,
                     });
                     self.active_tab = self.tabs.len() - 1;
                     self.message = "File opened in a new tab · exact decoding".into();
