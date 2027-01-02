@@ -92,10 +92,11 @@ jobs:
 
           Included: native Windows caption controls and embedded LUCENT icon,
           an opaque light workspace, GPUI Kit code editor and reusable controls,
-          multi-document tabs, native file dialogs and encoding-aware file handling.
+          Syntect-backed highlighting for mapped source languages, multi-document
+          tabs, native file dialogs and encoding-aware file handling.
 
-          Follow-up work: text selection, mouse caret placement, find/replace,
-          syntax highlighting, recovery UI, and large-file/binary inspection.
+          Follow-up work: broader language detection, find/replace, completion,
+          recovery UI, language-server integration, and large-file/binary inspection.
           "@ | Set-Content -Encoding UTF8 artifacts/portable/README.txt
           Compress-Archive -Path artifacts/portable/* -DestinationPath artifacts/LUCENT-GPUI-portable-win-x64.zip -Force
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-String | Set-Content artifacts/LUCENT-GPUI-SHA256.txt
