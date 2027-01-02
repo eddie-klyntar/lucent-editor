@@ -146,6 +146,7 @@ fn apply_lucent_theme(dark_mode: bool, cx: &mut gpui::App) {
 
     Theme::update(cx, |theme| {
         let background = rgb(colors.editor_bg).into();
+        let editor_gutter_background = rgb(colors.editor_gutter_background()).into();
         let editor_active_line = rgb(colors.editor_active_line).into();
         let editor_line_number = rgb(colors.editor_line_number).into();
         let editor_active_line_number = rgb(colors.editor_active_line_number).into();
@@ -214,7 +215,7 @@ fn apply_lucent_theme(dark_mode: bool, cx: &mut gpui::App) {
         let mut highlight_theme = (*theme.highlight_theme).clone();
         highlight_theme.style.editor_background = Some(background);
         highlight_theme.style.editor_foreground = Some(text);
-        highlight_theme.style.editor_gutter_background = Some(background);
+        highlight_theme.style.editor_gutter_background = Some(editor_gutter_background);
         highlight_theme.style.editor_active_line = Some(editor_active_line);
         highlight_theme.style.editor_line_number = Some(editor_line_number);
         highlight_theme.style.editor_active_line_number = Some(editor_active_line_number);
