@@ -68,8 +68,9 @@ fn save_prediction_preference(enabled: bool) {
 }
 
 fn line_before_cursor(rope: &Rope, offset: usize) -> String {
-    // GPUI Kit's RopeExt::offset_to_point clips this byte offset safely.
+    // Round-trip through RopeExt to clamp out-of-range and mid-character offsets.
     let point = rope.offset_to_point(offset);
+    let offset = rope.point_to_offset(point);
     let start = rope.line_start_offset(point.row);
     rope.slice(start..offset).to_string()
 }
