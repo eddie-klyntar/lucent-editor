@@ -15,8 +15,7 @@ use gpui_platform::application;
 use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     input::{
-        CompletionProvider, Editor as CodeEditor, EditorState, InlineCompletionContext,
-        InlineCompletionItem, InlineCompletionResponse, Rope, RopeExt, TabSize,
+        CompletionProvider, Editor as CodeEditor, EditorState, Rope, RopeExt, TabSize,
     },
     status_bar::StatusBar,
     tab::{Tab, TabBar},
@@ -31,6 +30,7 @@ use lucent_core::{
 use rfd::AsyncFileDialog;
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse,
+    InlineCompletionContext, InlineCompletionItem, InlineCompletionResponse,
     InsertTextFormat,
 };
 
