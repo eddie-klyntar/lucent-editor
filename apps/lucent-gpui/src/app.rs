@@ -25,9 +25,10 @@ use gpui_kit::component::{
     theme::{Theme, ThemeMode},
 };
 use lucent_core::{
+    document_intelligence::{DocumentKind, DocumentProfile},
     encoding::LineEnding,
-    predictor::Predictor,
     file_engine::{self, FileMeta, OpenOutcome, OpenPolicy},
+    predictor::{Candidate, Predictor},
     save::{self, SaveRequest},
 };
 use rfd::AsyncFileDialog;
@@ -48,6 +49,22 @@ fn predictor_path() -> Option<PathBuf> {
 
 fn prediction_preference_path() -> Option<PathBuf> {
     theme_preference_path().and_then(|path| path.parent().map(|dir| dir.join("suggestions.txt")))
+}
+
+fn document_profile_path(path: &Path) -> Option<PathBuf> {
+    let app_directory = theme_preference_path()?.parent()?.to_path_buf();
+    let identity = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let mut key = identity.to_string_lossy().to_string();
+    if cfg!(target_os = "windows") {
+        key = key.to_lowercase();
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    key.hash(&mut hasher);
+    Some(
+        app_directory
+            .join("document-intelligence")
+            .join(format!("{:016x}.json", hasher.finish())),
+    )
 }
 
 fn load_prediction_preference() -> bool {
@@ -93,12 +110,36 @@ fn trailing_word(text: &str) -> (&str, usize) {
     (&text[start..], start)
 }
 
+fn previous_words(text: &str, limit: usize) -> Vec<String> {
+    let mut remaining = text.trim_end_matches(is_prediction_boundary);
+    let mut words = Vec::new();
+    for _ in 0..limit {
+        let (word, start) = trailing_word(remaining);
+        if word.is_empty() {
+            break;
+        }
+        words.push(word.to_string());
+        remaining = remaining[..start].trim_end_matches(is_prediction_boundary);
+    }
+    words.reverse();
+    words
+}
+
 fn completed_word_boundary_offset(before: &str, cursor_offset: usize, prefix_start: usize) -> usize {
     cursor_offset.saturating_sub(before.len().saturating_sub(prefix_start))
 }
 
+#[derive(Clone)]
+struct CompletionModels {
+    model: Rc<RefCell<Predictor>>,
+    profile: Rc<RefCell<Option<DocumentProfile>>>,
+    enabled: Rc<Cell<bool>>,
+    dirty: Rc<Cell<bool>>,
+}
+
 struct LocalPredictorProvider {
     model: Rc<RefCell<Predictor>>,
+    profile: Rc<RefCell<Option<DocumentProfile>>>,
     enabled: Rc<Cell<bool>>,
     dirty: Rc<Cell<bool>>,
     last_learned: RefCell<Option<(usize, String, String)>>,
@@ -107,11 +148,13 @@ struct LocalPredictorProvider {
 impl LocalPredictorProvider {
     fn new(
         model: Rc<RefCell<Predictor>>,
+        profile: Rc<RefCell<Option<DocumentProfile>>>,
         enabled: Rc<Cell<bool>>,
         dirty: Rc<Cell<bool>>,
     ) -> Self {
         Self {
             model,
+            profile,
             enabled,
             dirty,
             last_learned: RefCell::new(None),
@@ -171,7 +214,7 @@ impl CompletionProvider for LocalPredictorProvider {
         _window: &mut Window,
         _cx: &mut gpui::App,
     ) -> Task<anyhow::Result<CompletionResponse>> {
-        if !self.enabled.get() {
+        if !self.enabled.get() && self.profile.borrow().is_none() {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
         let before = line_before_cursor(rope, offset);
@@ -187,16 +230,51 @@ impl CompletionProvider for LocalPredictorProvider {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
 
-        let candidates = self
-            .model
-            .borrow_mut()
-            .complete(prefix, MAX_LOCAL_COMPLETIONS);
+        let mut candidates = Vec::<(Candidate, &'static str)>::new();
+        let document_candidates = self
+            .profile
+            .borrow()
+            .as_ref()
+            .map(|profile| profile.complete(prefix, MAX_LOCAL_COMPLETIONS))
+            .unwrap_or_default();
+        for candidate in document_candidates {
+            candidates.push((candidate, "From this document"));
+        }
+
+        if self.enabled.get() {
+            let learned_candidates = self
+                .model
+                .borrow_mut()
+                .complete(prefix, MAX_LOCAL_COMPLETIONS);
+            for candidate in learned_candidates {
+                if !candidates.iter().any(|(existing, _)| {
+                    existing.text.eq_ignore_ascii_case(&candidate.text)
+                }) {
+                    candidates.push((candidate, "Learned locally"));
+                }
+            }
+        }
+
+        // If no exact prefix match exists, offer carefully bounded spelling
+        // suggestions from this document. These are never applied silently.
+        if candidates.is_empty() {
+            let corrections = self.profile
+                .borrow()
+                .as_ref()
+                .map(|profile| profile.corrections(prefix, 3))
+                .unwrap_or_default();
+            for candidate in corrections {
+                candidates.push((candidate, "Possible spelling correction"));
+            }
+        }
+
         let items = candidates
             .into_iter()
-            .map(|candidate| CompletionItem {
+            .take(MAX_LOCAL_COMPLETIONS)
+            .map(|(candidate, detail)| CompletionItem {
                 label: candidate.text.clone(),
                 kind: Some(CompletionItemKind::TEXT),
-                detail: Some("Learned locally".into()),
+                detail: Some(detail.into()),
                 filter_text: Some(prefix.to_string()),
                 insert_text: Some(candidate.text),
                 sort_text: Some(format!("{:010}", u32::MAX - candidate.score)),
@@ -214,27 +292,50 @@ impl CompletionProvider for LocalPredictorProvider {
         _window: &mut Window,
         _cx: &mut gpui::App,
     ) -> Task<anyhow::Result<InlineCompletionResponse>> {
-        if !self.enabled.get() {
+        if !self.enabled.get() && self.profile.borrow().is_none() {
             return Task::ready(Ok(InlineCompletionResponse::Array(Vec::new())));
         }
         let before = line_before_cursor(rope, offset);
         self.learn_finished_word(&before, offset);
 
         let (prefix, _) = trailing_word(&before);
-        if prefix.chars().count() >= 2
-            && let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned()
-            && let Some(suffix) = candidate.text.strip_prefix(prefix)
-            && !suffix.is_empty()
-        {
-            return Task::ready(Ok(Self::inline_item(suffix.to_string())));
+
+        if prefix.chars().count() >= 2 {
+            let document_candidate = self.profile
+                .borrow()
+                .as_ref()
+                .and_then(|profile| profile.complete(prefix, 1).into_iter().next());
+            if let Some(candidate) = document_candidate
+                && let Some(suffix) = candidate.text.strip_prefix(prefix)
+                && !suffix.is_empty()
+            {
+                return Task::ready(Ok(Self::inline_item(suffix.to_string())));
+            }
+
+            if self.enabled.get()
+                && let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned()
+                && let Some(suffix) = candidate.text.strip_prefix(prefix)
+                && !suffix.is_empty()
+            {
+                return Task::ready(Ok(Self::inline_item(suffix.to_string())));
+            }
         }
 
-        // Ferrite's next-word completion: suggest one learned follower after a
-        // single space, as quiet inline text rather than a blocking popup.
-        if before.ends_with(' ') && !before.ends_with("  ") {
-            let trimmed = before.trim_end();
-            let (previous, _) = trailing_word(trimmed);
-            if !previous.is_empty()
+        // Prefer a two-word document context (trigrams), then fall back to the
+        // global one-word model. Both remain quiet inline ghost-text suggestions.
+        if before.chars().next_back().is_some_and(is_prediction_boundary) {
+            let context = previous_words(&before, 2);
+            let context_refs = context.iter().map(String::as_str).collect::<Vec<_>>();
+            if let Some(candidate) = self.profile
+                .borrow()
+                .as_ref()
+                .and_then(|profile| profile.next_words(&context_refs, 1).into_iter().next())
+            {
+                return Task::ready(Ok(Self::inline_item(candidate.text)));
+            }
+
+            if self.enabled.get()
+                && let Some(previous) = context.last()
                 && let Some(candidate) = self.model.borrow().next_words(previous, 1).first()
             {
                 return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
@@ -254,7 +355,7 @@ impl CompletionProvider for LocalPredictorProvider {
         new_text: &str,
         _cx: &mut gpui::App,
     ) -> bool {
-        self.enabled.get()
+        (self.enabled.get() || self.profile.borrow().is_some())
             && !new_text.is_empty()
             && new_text.chars().all(is_prediction_word_char)
     }
@@ -553,6 +654,9 @@ struct DocumentTab {
     bom: bool,
     eol: LineEnding,
     meta: Option<FileMeta>,
+    analysis_profile: Rc<RefCell<Option<DocumentProfile>>>,
+    analysis_pending: bool,
+    analysis_running: bool,
 }
 
 impl DocumentTab {
@@ -652,19 +756,34 @@ impl LucentApp {
         })
     }
 
+    fn document_kind(path: Option<&Path>) -> DocumentKind {
+        let extension = path
+            .and_then(Path::extension)
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if matches!(extension.as_str(), "md" | "markdown" | "mdx") {
+            DocumentKind::Markdown
+        } else if Self::editor_language(path).is_some() {
+            DocumentKind::SourceCode
+        } else {
+            DocumentKind::PlainText
+        }
+    }
+
+    fn should_offer_document_analysis(text: &str) -> bool {
+        text.split_whitespace().count() >= 5
+    }
+
     fn create_editor_state(
         text: String,
         path: Option<&Path>,
-        predictor: &Rc<RefCell<Predictor>>,
-        predictor_dirty: &Rc<Cell<bool>>,
-        predictor_enabled: &Rc<Cell<bool>>,
+        completion: CompletionModels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> gpui::Entity<EditorState> {
         let language = Self::editor_language(path);
-        let predictor = predictor.clone();
-        let predictor_dirty = predictor_dirty.clone();
-        let predictor_enabled = predictor_enabled.clone();
+        let completion = completion.clone();
         cx.new(move |cx| {
             let mut state = EditorState::new(window, cx)
                 .line_number(true)
@@ -681,9 +800,10 @@ impl LucentApp {
                 state = state.language(language);
             }
             state.lsp_mut().completion_provider = Some(Rc::new(LocalPredictorProvider::new(
-                predictor.clone(),
-                predictor_enabled.clone(),
-                predictor_dirty.clone(),
+                completion.model.clone(),
+                completion.profile.clone(),
+                completion.enabled.clone(),
+                completion.dirty.clone(),
             )));
             state
         })
@@ -743,12 +863,16 @@ impl LucentApp {
             format!("untitled-{}.txt", self.untitled_counter)
         };
 
+        let analysis_profile = Rc::new(RefCell::new(None));
         let editor = Self::create_editor_state(
             document.text.clone(),
             document.path.as_deref(),
-            &self.predictor,
-            &self.predictor_dirty,
-            &self.predictor_enabled,
+            CompletionModels {
+                model: self.predictor.clone(),
+                profile: analysis_profile.clone(),
+                enabled: self.predictor_enabled.clone(),
+                dirty: self.predictor_dirty.clone(),
+            },
             window,
             cx,
         );
@@ -764,6 +888,9 @@ impl LucentApp {
             bom: document.bom,
             eol: document.eol,
             meta: document.meta,
+            analysis_profile,
+            analysis_pending: false,
+            analysis_running: false,
         });
         self.active_tab = self.tabs.len().saturating_sub(1);
     }
@@ -882,6 +1009,91 @@ impl LucentApp {
         }
         self.predictor.borrow_mut().learn(&text[..end]);
         self.predictor_dirty.set(true);
+    }
+
+    fn dismiss_document_analysis(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self.active_index()
+            && self.tabs[index].analysis_pending
+            && !self.tabs[index].analysis_running
+        {
+            self.tabs[index].analysis_pending = false;
+            self.message = "Document analysis skipped for this session".into();
+            cx.notify();
+        }
+    }
+
+    fn analyze_active_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.active_index() else {
+            return;
+        };
+        if !self.tabs[index].analysis_pending || self.tabs[index].analysis_running {
+            return;
+        }
+
+        let content = self.tabs[index].current_text(cx);
+        if content.len() > 8 * 1024 * 1024 {
+            self.tabs[index].analysis_pending = false;
+            self.message = "Document exceeds the 8 MiB analysis limit".into();
+            cx.notify();
+            return;
+        }
+
+        let kind = Self::document_kind(self.tabs[index].path.as_deref());
+        let profile_handle = self.tabs[index].analysis_profile.clone();
+        let profile_path = self.tabs[index]
+            .path
+            .as_deref()
+            .and_then(document_profile_path);
+        self.tabs[index].analysis_running = true;
+        self.message = "Analysing document locally in the background…".into();
+        cx.notify();
+
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx.background_executor()
+                .spawn(async move {
+                    let profile = DocumentProfile::analyze(&content, kind)?;
+                    Ok::<_, std::io::Error>((profile, content))
+                })
+                .await;
+
+            let _ = this.update_in(cx, |this, _window, cx| {
+                let Some(index) = this.tabs.iter().position(|tab| {
+                    Rc::ptr_eq(&tab.analysis_profile, &profile_handle)
+                }) else {
+                    return;
+                };
+
+                this.tabs[index].analysis_running = false;
+                match result {
+                    Ok((profile, analyzed_content)) => {
+                        let current_content = this.tabs[index].current_text(cx);
+                        if current_content != analyzed_content {
+                            this.tabs[index].analysis_pending = true;
+                            this.message = "Document changed during analysis · analyse again to refresh its profile".into();
+                        } else {
+                            let stats = profile.stats();
+                            let persisted = profile_path
+                                .as_ref()
+                                .is_some_and(|path| profile.save(path).is_ok());
+                            *profile_handle.borrow_mut() = Some(profile);
+                            this.tabs[index].analysis_pending = false;
+                            this.message = format!(
+                                "Document analysed · {} words · {} phrase patterns{}",
+                                stats.words,
+                                stats.bigrams + stats.trigrams,
+                                if persisted { " · saved locally" } else { " · available this session" }
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        this.tabs[index].analysis_pending = false;
+                        this.message = format!("Document analysis failed: {error}");
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -1007,12 +1219,21 @@ impl LucentApp {
                         .unwrap_or_else(|| "document.txt".into());
                     let content = document.content;
                     self.learn_from_document(&content);
+                    let loaded_profile = document_profile_path(&path)
+                        .and_then(|profile_path| DocumentProfile::load(&profile_path))
+                        .filter(|profile| profile.matches_content(&content));
+                    let analysis_pending = loaded_profile.is_none()
+                        && Self::should_offer_document_analysis(&content);
+                    let analysis_profile = Rc::new(RefCell::new(loaded_profile));
                     let editor = Self::create_editor_state(
                         content.clone(),
                         Some(path.as_path()),
-                        &self.predictor,
-                        &self.predictor_dirty,
-                        &self.predictor_enabled,
+                        CompletionModels {
+                            model: self.predictor.clone(),
+                            profile: analysis_profile.clone(),
+                            enabled: self.predictor_enabled.clone(),
+                            dirty: self.predictor_dirty.clone(),
+                        },
                         window,
                         cx,
                     );
@@ -1028,6 +1249,9 @@ impl LucentApp {
                         bom: document.bom,
                         eol: document.line_ending.unwrap_or(LineEnding::Lf),
                         meta: Some(document.meta),
+                        analysis_profile,
+                        analysis_pending,
+                        analysis_running: false,
                     });
                     self.active_tab = self.tabs.len() - 1;
                     self.message = "File opened in a new tab · exact decoding".into();
@@ -1211,6 +1435,87 @@ impl Render for LucentApp {
         } else {
             div().id("editor-input").child("No document")
         };
+
+        let analysis_pending = self
+            .active_document()
+            .map(|tab| tab.analysis_pending)
+            .unwrap_or(false);
+        let analysis_running = self
+            .active_document()
+            .map(|tab| tab.analysis_running)
+            .unwrap_or(false);
+        let analysis_banner = div()
+            .id("document-analysis-banner")
+            .when(analysis_pending, |banner| {
+                if analysis_running {
+                    banner
+                        .w_full()
+                        .px(px(18.))
+                        .py(px(10.))
+                        .bg(rgb(colors.chrome))
+                        .border_b_1()
+                        .border_color(rgb(colors.hairline))
+                        .child(
+                            div()
+                                .text_color(rgb(colors.muted))
+                                .child("Analysing this document locally in the background…"),
+                        )
+                } else {
+                    banner
+                        .w_full()
+                        .px(px(18.))
+                        .py(px(9.))
+                        .bg(rgb(colors.chrome))
+                        .border_b_1()
+                        .border_color(rgb(colors.hairline))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(16.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .text_color(rgb(colors.text))
+                                        .text_size(px(13.))
+                                        .child("Analyse this document?"),
+                                )
+                                .child(
+                                    div()
+                                        .text_color(rgb(colors.muted))
+                                        .text_size(px(11.))
+                                        .child("Build a local vocabulary and phrase profile to improve autocomplete and spelling suggestions. Nothing is uploaded."),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(7.))
+                                .child(
+                                    Button::new("analyse-document")
+                                        .label("Analyse")
+                                        .primary()
+                                        .compact()
+                                        .on_click(cx.listener(|this, _event, window, cx| {
+                                            this.analyze_active_document(window, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("skip-document-analysis")
+                                        .label("Not now")
+                                        .ghost()
+                                        .compact()
+                                        .on_click(cx.listener(|this, _event, _window, cx| {
+                                            this.dismiss_document_analysis(cx);
+                                        })),
+                                ),
+                        )
+                }
+            });
 
         let tabs = self
             .tabs
@@ -1485,6 +1790,7 @@ impl Render for LucentApp {
                             ),
                     ),
             )
+            .child(analysis_banner)
             .child(
                 div()
                     .id("editor-scroll")
@@ -1608,8 +1914,10 @@ mod language_detection_tests {
         let model = Rc::new(RefCell::new(learned));
         let enabled = Rc::new(Cell::new(true));
         let dirty = Rc::new(Cell::new(false));
+        let profile = Rc::new(RefCell::new(None));
         let provider = super::LocalPredictorProvider::new(
             model.clone(),
+            profile,
             enabled,
             dirty.clone(),
         );

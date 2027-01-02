@@ -6,6 +6,7 @@
 pub mod binary;
 pub mod classify;
 pub mod encoding;
+pub mod document_intelligence;
 pub mod error;
 pub mod file_engine;
 pub mod paths;
