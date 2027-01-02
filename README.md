@@ -20,11 +20,12 @@ The previous React/Vite/Tauri stack is preserved under
 
 The current native prototype includes:
 
-- A native GPUI application window with a centered initial work area, genuine Windows caption controls, and a custom LUCENT executable icon.
-- Native Windows Acrylic blur (GPUI `Blurred` plus Win32 `ACCENT_ENABLE_ACRYLICBLURBEHIND`) behind low-opacity chrome, with a restrained blue-violet tint and a deliberately opaque editor canvas. The Acrylic policy is applied explicitly after the HWND is created, avoiding the earlier clear-window regression. The app keeps native caption controls and embeds its own multi-resolution icon.
+- A native GPUI application window with a centered initial work area, a hidden Windows system caption, a 12px top-edge reveal strip, native drag/minimize/maximize/close hit zones, and a custom LUCENT executable icon.
+- Deliberately opaque light and dark workspaces. Light mode uses a white editor canvas/gutter, a subtle parchment current line and parchment chrome; dark mode uses `#252527` for the continuous editor/gutter surface, `#2a2a2c` for the active line and tab surface, and `#272729` for chrome. Line numbers are deliberately muted, active line numbers are stronger, and the single Action Blue remains the interactive accent. The selected theme is saved in the user's configuration directory; no Acrylic or translucent chrome is used.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
-- New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
-- GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping, language-aware editing state and native text-input integration.
+- New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S. The Light / Dark switch is in the tab/action strip and can also be toggled with Ctrl+Shift+T.
+- Optional offline word prediction, adapted from Ferrite's small statistical model and integrated through GPUI Kit's existing completion-provider interface. **Local Off** is the default. Turning **Local On** learns from currently open documents and subsequently opened documents plus words completed while typing. Prefix completions and next-word ghost suggestions are local-only; no text is sent over the network. The model is saved under the user's LUCENT configuration directory and can be erased with **Clear**.
+- GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping and native text input, with Syntect-backed syntax highlighting for mapped source-language extensions. Recognized code files also use GPUI Kit's built-in automatic bracket/quote closing and smart indentation.
 - GPUI Kit buttons, TabBar and StatusBar replace the hand-built common controls.
 - The existing core's safe text classification, encoding detection and
   atomic conflict-checked save path.
@@ -34,9 +35,11 @@ The current native prototype includes:
 The file engine, document model, encoding and save/conflict logic remain LUCENT-owned. The editor widget and common controls are composed from GPUI Kit instead of being reimplemented locally.
 
 This is a **framework and rendering experiment**, not yet a feature-complete
-replacement. Text selection, mouse-based caret positioning, find/replace,
-syntax highlighting, completion, recovery/session UI, large-file preview and
-binary inspection are follow-up milestones. Dirty tabs are protected from
+replacement. Find/replace, language-server-backed completion and code actions,
+context-aware markup closing, recovery/session UI, mixed-line-ending-preserving
+edits, large-file preview and binary inspection remain follow-up milestones.
+Syntect provides highlighting but not the syntax-context information required
+for fully context-aware pairing inside strings and comments. Dirty tabs are protected from
 accidental closure; the current close-tab flow asks you to save first. Arabic and
 Hebrew shaping must be manually tested on Windows before it is called
 production-ready.
@@ -86,7 +89,7 @@ legacy/tauri-react/ preserved former React + Vite + Tauri stack
 .github/workflows/ active native Windows build
 ```
 
-The shell requests Windows Acrylic blur through Win32 composition instead of simulating blur with alpha values alone. Windows can alter or disable backdrop materials based on power, contrast, accessibility, remote sessions and system policy.
+The editor shell deliberately uses opaque surfaces so text remains the visual focus and the workspace stays predictable across Windows accessibility, contrast, remote-session and power settings. On Windows, GPUI hides the system caption and the app reveals its custom caption only while the pointer is at the top edge; the controls still use native Windows hit testing.
 
 The editor renderer is the experiment's highest-risk component. Do not mark
 Unicode bidi, selection, syntax highlighting, large-file performance or

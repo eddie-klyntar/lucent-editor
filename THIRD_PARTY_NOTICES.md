@@ -1,5 +1,15 @@
 # Third-party notices
 
+## Ferrite local prediction model
+
+`crates/lucent-core/src/predictor.rs` adapts the bounded word-frequency and
+neighbouring-word prediction approach from Ferrite 0.2.0, supplied by the
+LUCENT developer for reuse. The Ferrite `Cargo.toml` declares an MIT license;
+the supplied source archive did not include a separate LICENSE file or
+copyright-holder metadata. LUCENT's integration, size limits, model validation,
+persistence format, and UI controls have been adapted for this repository.
+The local model is opt-in and does not transmit document text.
+
 ## GPUI example editor
 
 `apps/lucent-gpui/src/editor.rs` adapts the multiline editor example from

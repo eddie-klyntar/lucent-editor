@@ -9,6 +9,7 @@ pub mod encoding;
 pub mod error;
 pub mod file_engine;
 pub mod paths;
+pub mod predictor;
 pub mod recovery;
 pub mod save;
 pub mod session;
