@@ -217,7 +217,7 @@ pub fn run() {
                 }),
                 ..Default::default()
             },
-            |window, cx| cx.new(|cx| LucentApp::new(window, cx, dark_mode)),
+            move |window, cx| cx.new(|cx| LucentApp::new(window, cx, dark_mode)),
         );
 
         cx.spawn(async move |cx| {
@@ -953,7 +953,15 @@ impl Render for LucentApp {
                         )
                 })
         } else {
+            // Keep the conditional branches the same GPUI element type.
+            // Non-Windows platforms do not render or reserve caption space.
             div()
+                .id("caption-reveal-disabled")
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(px(0.))
         };
 
         div()
