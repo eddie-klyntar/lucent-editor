@@ -217,7 +217,7 @@ pub fn run() {
                 }),
                 ..Default::default()
             },
-            move |window, cx| cx.new(|cx| LucentApp::new(window, cx, dark_mode)),
+            move |window, cx| cx.new(move |cx| LucentApp::new(window, cx, dark_mode)),
         );
 
         cx.spawn(async move |cx| {
