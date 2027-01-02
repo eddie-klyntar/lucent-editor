@@ -25,9 +25,10 @@ use gpui_kit::component::{
     theme::{Theme, ThemeMode},
 };
 use lucent_core::{
+    document_intelligence::{DocumentKind, DocumentProfile},
     encoding::LineEnding,
-    predictor::Predictor,
     file_engine::{self, FileMeta, OpenOutcome, OpenPolicy},
+    predictor::Predictor,
     save::{self, SaveRequest},
 };
 use rfd::AsyncFileDialog;
@@ -48,6 +49,22 @@ fn predictor_path() -> Option<PathBuf> {
 
 fn prediction_preference_path() -> Option<PathBuf> {
     theme_preference_path().and_then(|path| path.parent().map(|dir| dir.join("suggestions.txt")))
+}
+
+fn document_profile_path(path: &Path) -> Option<PathBuf> {
+    let app_directory = theme_preference_path()?.parent()?.to_path_buf();
+    let identity = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let mut key = identity.to_string_lossy().to_string();
+    if cfg!(target_os = "windows") {
+        key = key.to_lowercase();
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    key.hash(&mut hasher);
+    Some(
+        app_directory
+            .join("document-intelligence")
+            .join(format!("{:016x}.json", hasher.finish())),
+    )
 }
 
 fn load_prediction_preference() -> bool {
@@ -91,6 +108,21 @@ fn trailing_word(text: &str) -> (&str, usize) {
         .last()
         .map_or(text.len(), |(index, _)| index);
     (&text[start..], start)
+}
+
+fn previous_words(text: &str, limit: usize) -> Vec<String> {
+    let mut remaining = text.trim_end_matches(is_prediction_boundary);
+    let mut words = Vec::new();
+    for _ in 0..limit {
+        let (word, start) = trailing_word(remaining);
+        if word.is_empty() {
+            break;
+        }
+        words.push(word.to_string());
+        remaining = remaining[..start].trim_end_matches(is_prediction_boundary);
+    }
+    words.reverse();
+    words
 }
 
 fn completed_word_boundary_offset(before: &str, cursor_offset: usize, prefix_start: usize) -> usize {
