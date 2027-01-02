@@ -221,14 +221,12 @@ impl CompletionProvider for LocalPredictorProvider {
         self.learn_finished_word(&before, offset);
 
         let (prefix, _) = trailing_word(&before);
-        if prefix.chars().count() >= 2 {
-            if let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned() {
-                if let Some(suffix) = candidate.text.strip_prefix(prefix) {
-                    if !suffix.is_empty() {
-                        return Task::ready(Ok(Self::inline_item(suffix.to_string())));
-                    }
-                }
-            }
+        if prefix.chars().count() >= 2
+            && let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned()
+            && let Some(suffix) = candidate.text.strip_prefix(prefix)
+            && !suffix.is_empty()
+        {
+            return Task::ready(Ok(Self::inline_item(suffix.to_string())));
         }
 
         // Ferrite's next-word completion: suggest one learned follower after a
@@ -236,10 +234,10 @@ impl CompletionProvider for LocalPredictorProvider {
         if before.ends_with(' ') && !before.ends_with("  ") {
             let trimmed = before.trim_end();
             let (previous, _) = trailing_word(trimmed);
-            if !previous.is_empty() {
-                if let Some(candidate) = self.model.borrow().next_words(previous, 1).first() {
-                    return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
-                }
+            if !previous.is_empty()
+                && let Some(candidate) = self.model.borrow().next_words(previous, 1).first()
+            {
+                return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
             }
         }
 
