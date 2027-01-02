@@ -91,7 +91,7 @@ jobs:
           or WebView2. The former Tauri stack is preserved under legacy/tauri-react.
 
           Included: native Windows caption controls and embedded LUCENT icon,
-          Windows Acrylic blur, GPUI Kit code editor and reusable controls,
+          an opaque light workspace, GPUI Kit code editor and reusable controls,
           multi-document tabs, native file dialogs and encoding-aware file handling.
 
           Follow-up work: text selection, mouse caret placement, find/replace,
