@@ -92,6 +92,10 @@ fn trailing_word(text: &str) -> (&str, usize) {
     (&text[start..], start)
 }
 
+fn completed_word_boundary_offset(before: &str, cursor_offset: usize, prefix_start: usize) -> usize {
+    cursor_offset.saturating_sub(before.len().saturating_sub(prefix_start))
+}
+
 struct LocalPredictorProvider {
     model: Rc<RefCell<Predictor>>,
     enabled: Rc<Cell<bool>>,
@@ -174,7 +178,9 @@ impl CompletionProvider for LocalPredictorProvider {
         // Learning from the boundary before the current prefix means a fast
         // typist is not dependent on the debounced inline suggestion timer.
         if prefix_start > 0 {
-            self.learn_finished_word(&before[..prefix_start], offset);
+            let boundary_offset =
+                completed_word_boundary_offset(&before, offset, prefix_start);
+            self.learn_finished_word(&before[..prefix_start], boundary_offset);
         }
         if prefix.chars().count() < 2 {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
@@ -1569,6 +1575,29 @@ mod language_detection_tests {
         assert_eq!(palette.editor_gutter_background(), palette.editor_bg);
         assert_eq!(palette.editor_active_line, 0xf5f5f7);
         assert_eq!(palette.chrome, 0xf5f5f7);
+    }
+
+    #[test]
+    fn typed_prefix_growth_keeps_the_same_completed_word_boundary() {
+        let first = "one hello, w";
+        let second = "one hello, wo";
+        let third = "one hello, wor";
+        let (_, first_start) = super::trailing_word(first);
+        let (_, second_start) = super::trailing_word(second);
+        let (_, third_start) = super::trailing_word(third);
+
+        assert_eq!(
+            super::completed_word_boundary_offset(first, first.len(), first_start),
+            11,
+        );
+        assert_eq!(
+            super::completed_word_boundary_offset(second, second.len(), second_start),
+            11,
+        );
+        assert_eq!(
+            super::completed_word_boundary_offset(third, third.len(), third_start),
+            11,
+        );
     }
 
     #[test]
