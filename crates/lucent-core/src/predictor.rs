@@ -17,7 +17,7 @@ pub const MAX_PAIRS: usize = 1_000_000;
 /// Tokens longer than this are ignored (hashes and encoded data are not useful vocabulary).
 const MAX_WORD_LEN: usize = 32;
 /// Reject model files larger than the maximum practical vocabulary/pair budget.
-const MAX_MODEL_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_MODEL_BYTES: u64 = 32 * 1024 * 1024;
 const MODEL_MAGIC: &[u8; 8] = b"LUCWDS01";
 
 #[derive(Debug)]
@@ -89,6 +89,11 @@ impl Predictor {
 
     pub fn is_empty(&self) -> bool {
         self.words.is_empty()
+    }
+
+    /// Forget the entire local vocabulary and all neighbouring-word counts.
+    pub fn clear(&mut self) {
+        *self = Self::default();
     }
 
     /// Learn every valid token and its immediate predecessor from a document.
@@ -197,9 +202,6 @@ impl Predictor {
                         score: word.count,
                     });
                 }
-            }
-            if found.len() >= limit.saturating_mul(4) {
-                break;
             }
         }
         found.sort_by_key(|candidate| std::cmp::Reverse(candidate.score));
@@ -460,6 +462,20 @@ mod tests {
         assert!(Predictor::load(&root.join("short.bin")).is_none());
 
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn clearing_removes_vocabulary_and_pair_history() {
+        let mut model = Predictor::new();
+        model.learn("the quick brown fox");
+        assert!(!model.is_empty());
+        assert!(!model.next_words("quick", 1).is_empty());
+        model.clear();
+        assert!(model.is_empty());
+        assert_eq!(model.word_count(), 0);
+        assert_eq!(model.pair_count(), 0);
+        assert!(model.complete("qu", 5).is_empty());
+        assert!(model.next_words("quick", 5).is_empty());
     }
 
     #[test]
