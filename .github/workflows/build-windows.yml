@@ -91,7 +91,7 @@ jobs:
           or WebView2. The former Tauri stack is preserved under legacy/tauri-react.
 
           Included: embedded LUCENT icon and hidden Windows caption with
-          top-edge reveal, native drag/minimize/maximize/close hit zones, opaque
+          a 12px collapsible top-edge reveal, native drag/minimize/maximize/close hit zones, opaque
           light/dark themes with a saved preference, GPUI Kit code editor and
           reusable controls, Syntect highlighting, multi-document tabs, native
           file dialogs and encoding-aware file handling.
