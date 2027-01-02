@@ -28,7 +28,7 @@ use lucent_core::{
     document_intelligence::{DocumentKind, DocumentProfile},
     encoding::LineEnding,
     file_engine::{self, FileMeta, OpenOutcome, OpenPolicy},
-    predictor::Predictor,
+    predictor::{Candidate, Predictor},
     save::{self, SaveRequest},
 };
 use rfd::AsyncFileDialog;
@@ -644,6 +644,9 @@ struct DocumentTab {
     bom: bool,
     eol: LineEnding,
     meta: Option<FileMeta>,
+    analysis_profile: Rc<RefCell<Option<DocumentProfile>>>,
+    analysis_pending: bool,
+    analysis_running: bool,
 }
 
 impl DocumentTab {
@@ -743,10 +746,30 @@ impl LucentApp {
         })
     }
 
+    fn document_kind(path: Option<&Path>) -> DocumentKind {
+        let extension = path
+            .and_then(Path::extension)
+            .and_then(|value| value.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if matches!(extension.as_str(), "md" | "markdown" | "mdx") {
+            DocumentKind::Markdown
+        } else if Self::editor_language(path).is_some() {
+            DocumentKind::SourceCode
+        } else {
+            DocumentKind::PlainText
+        }
+    }
+
+    fn should_offer_document_analysis(text: &str) -> bool {
+        text.split_whitespace().count() >= 5
+    }
+
     fn create_editor_state(
         text: String,
         path: Option<&Path>,
         predictor: &Rc<RefCell<Predictor>>,
+        analysis_profile: Rc<RefCell<Option<DocumentProfile>>>,
         predictor_dirty: &Rc<Cell<bool>>,
         predictor_enabled: &Rc<Cell<bool>>,
         window: &mut Window,
@@ -754,6 +777,7 @@ impl LucentApp {
     ) -> gpui::Entity<EditorState> {
         let language = Self::editor_language(path);
         let predictor = predictor.clone();
+        let analysis_profile = analysis_profile.clone();
         let predictor_dirty = predictor_dirty.clone();
         let predictor_enabled = predictor_enabled.clone();
         cx.new(move |cx| {
@@ -773,6 +797,7 @@ impl LucentApp {
             }
             state.lsp_mut().completion_provider = Some(Rc::new(LocalPredictorProvider::new(
                 predictor.clone(),
+                analysis_profile.clone(),
                 predictor_enabled.clone(),
                 predictor_dirty.clone(),
             )));
@@ -834,10 +859,12 @@ impl LucentApp {
             format!("untitled-{}.txt", self.untitled_counter)
         };
 
+        let analysis_profile = Rc::new(RefCell::new(None));
         let editor = Self::create_editor_state(
             document.text.clone(),
             document.path.as_deref(),
             &self.predictor,
+            analysis_profile.clone(),
             &self.predictor_dirty,
             &self.predictor_enabled,
             window,
@@ -855,6 +882,9 @@ impl LucentApp {
             bom: document.bom,
             eol: document.eol,
             meta: document.meta,
+            analysis_profile,
+            analysis_pending: false,
+            analysis_running: false,
         });
         self.active_tab = self.tabs.len().saturating_sub(1);
     }
