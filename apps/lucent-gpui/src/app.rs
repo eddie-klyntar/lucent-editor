@@ -839,11 +839,8 @@ impl Render for LucentApp {
         let caption_overlay = if cfg!(target_os = "windows") {
             div()
                 .id("caption-reveal")
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .h(if self.caption_revealed { px(36.) } else { px(6.) })
+                .w_full()
+                .h(if self.caption_revealed { px(36.) } else { px(12.) })
                 .on_hover(cx.listener(|this, hovered, _window, cx| {
                     let revealed = *hovered;
                     if this.caption_revealed != revealed {
@@ -987,14 +984,19 @@ impl Render for LucentApp {
             .on_action(cx.listener(|this, _: &ToggleTheme, _window, cx| {
                 this.toggle_theme(cx)
             }))
+            .child(caption_overlay)
             .child(
                 TabBar::new("document-tabs")
                     .underline()
                     .w_full()
-                    .h(px(44.))
+                    .h(px(48.))
                     .bg(rgb(colors.canvas))
                     .border_b_1()
                     .border_color(rgb(colors.hairline))
+                    // Give the first document tab a real inset from the
+                    // window edge instead of clipping its dirty-state marker.
+                    .prefix(div().w(px(12.)))
+                    .max_width(px(280.))
                     .children(tabs)
                     .selected_index(active_index)
                     .on_click(cx.listener(|this, index, window, cx| {
@@ -1004,8 +1006,8 @@ impl Render for LucentApp {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(4.))
-                            .px(px(8.))
+                            .gap(px(7.))
+                            .px(px(14.))
                             .child(
                                 Button::new("add-tab-button")
                                     .label("+")
@@ -1043,6 +1045,13 @@ impl Render for LucentApp {
                                     })),
                             )
                             .child(
+                                div()
+                                    .w(px(1.))
+                                    .h(px(22.))
+                                    .mx(px(3.))
+                                    .bg(rgb(colors.hairline)),
+                            )
+                            .child(
                                 Button::new("theme-toggle")
                                     .label(if self.dark_mode { "Light" } else { "Dark" })
                                     .ghost()
@@ -1077,13 +1086,11 @@ impl Render for LucentApp {
                     .right(encoding)
                     .right(eol)
                     .right(if dirty { "Modified" } else { "Saved" })
+                    .px(px(12.))
                     .bg(rgb(colors.chrome))
                     .text_color(rgb(colors.muted)),
             )
-            // This overlay is only six pixels tall while idle. Moving the pointer
-            // to the very top edge reveals the custom caption; leaving it hides it.
-            // The controls register native hit-test zones with the Windows backend.
-            .child(caption_overlay)
+
     }
 }
 
