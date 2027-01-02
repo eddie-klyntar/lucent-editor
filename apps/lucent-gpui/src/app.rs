@@ -22,17 +22,21 @@ use rfd::AsyncFileDialog;
 
 use crate::{NewDocument, OpenDocument, SaveDocument};
 
-const EDITOR_BG: u32 = 0x0d1622;
-const TEXT: u32 = 0xeaf0f8;
-const MUTED: u32 = 0x91a1b4;
-const ACCENT: u32 = 0x8ea8ff;
+// LUCENT's workspace palette, adapted from the supplied Apple-inspired design system.
+const EDITOR_BG: u32 = 0xffffff;
+const CANVAS: u32 = 0xffffff;
+const PARCHMENT: u32 = 0xf5f5f7;
+const TEXT: u32 = 0x1d1d1f;
+const MUTED: u32 = 0x7a7a7a;
+const ACCENT: u32 = 0x0066cc;
+const HAIRLINE: u32 = 0xe0e0e0;
 
 pub fn run() {
     application()
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx| {
         gpui_kit::init(cx);
-        Theme::change(ThemeMode::Dark, None, cx);
+        Theme::change(ThemeMode::Light, None, cx);
         cx.bind_keys([
             KeyBinding::new("ctrl-n", NewDocument, Some("Lucent")),
             KeyBinding::new("ctrl-o", OpenDocument, Some("Lucent")),
@@ -49,9 +53,9 @@ pub fn run() {
                     cx,
                 )),
                 window_min_size: Some(size(px(960.), px(620.))),
-                // GPUI's Windows backend activates native Acrylic blur composition.
-                // windows_backdrop applies LUCENT's tint once the HWND is created.
-                window_background: WindowBackgroundAppearance::Blurred,
+                // Use a solid native window surface. The editor's own surfaces
+                // provide all visual hierarchy without translucent chrome.
+                window_background: WindowBackgroundAppearance::Opaque,
                 app_id: Some("com.lucent.editor".into()),
                 // Keep the genuine Windows caption controls and hit-testing.
                 // Do not draw a fake titlebar over the native control area.
@@ -70,7 +74,6 @@ pub fn run() {
                 let _ = window_handle.update(cx, |view, window, cx| {
                     view.focus_editor(window, cx);
                     cx.activate(true);
-                    crate::windows_backdrop::apply_to_lucent_window();
                 });
             }
         })
@@ -554,15 +557,6 @@ impl LucentApp {
 impl Render for LucentApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let active_index = self.active_index().unwrap_or(0);
-        let active_name = self
-            .active_document()
-            .map(|tab| tab.name.clone())
-            .unwrap_or_else(|| "Untitled".into());
-        let active_path = self
-            .active_document()
-            .and_then(|tab| tab.path.as_ref())
-            .map(|path| path.display().to_string())
-            .unwrap_or_else(|| "Not saved yet".into());
         let dirty = self.is_dirty(cx);
         let encoding = self
             .active_document()
@@ -590,17 +584,21 @@ impl Render for LucentApp {
             div().id("editor-input").child("No document")
         };
 
-        let tabs = self.tabs.iter().map(|tab| {
-            let dirty = tab.is_dirty(cx);
-            Tab::new()
-                .label(tab.name.clone())
-                .prefix(
-                    div()
-                        .size(px(6.))
-                        .rounded_full()
-                        .bg(rgb(if dirty { ACCENT } else { 0x71839b })),
-                )
-        }).collect::<Vec<_>>();
+        let tabs = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                let dirty = tab.is_dirty(cx);
+                Tab::new()
+                    .label(tab.name.clone())
+                    .prefix(
+                        div()
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(rgb(if dirty { ACCENT } else { MUTED })),
+                    )
+            })
+            .collect::<Vec<_>>();
 
         div()
             .id("lucent-root")
@@ -608,16 +606,10 @@ impl Render for LucentApp {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgba(0x09131c18))
+            .bg(rgb(PARCHMENT))
             .text_color(rgb(TEXT))
             .font_family("Segoe UI Variable")
             .text_size(px(13.))
-            .child(
-                div()
-                    .h(px(1.))
-                    .w_full()
-                    .bg(rgba(0xf1f6ff74)),
-            )
             .on_action(cx.listener(|this, _: &SaveDocument, window, cx| {
                 this.save_document(window, cx)
             }))
@@ -628,125 +620,16 @@ impl Render for LucentApp {
                 this.new_document(window, cx)
             }))
             .child(
-                // App identity and active-document context. Native window controls
-                // remain in the operating-system title bar above this surface.
-                div()
-                    .h(px(46.))
-                    .w_full()
-                    .px(px(18.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .bg(rgba(0x28435f58))
-                    .border_t_1()
-                    .border_b_1()
-                    .border_color(rgba(0xe8f1ff62))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(
-                                div()
-                                    .size(px(29.))
-                                    .rounded_lg()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .bg(rgba(0x7698d95d))
-                                    .border_1()
-                                    .border_color(rgba(0xf0f5ffb0))
-                                    .child(
-                                        div()
-                                            .text_color(rgb(0xf3f6ff))
-                                            .text_size(px(17.))
-                                            .child("L"),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_color(rgb(TEXT))
-                                    .text_size(px(13.))
-                                    .child("LUCENT"),
-                            )
-                            .child(
-                                div()
-                                    .text_color(rgb(MUTED))
-                                    .text_xs()
-                                    .child("TEXT STUDIO"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_color(rgb(MUTED))
-                            .text_size(px(11.))
-                            .child(SharedString::from(active_name)),
-                    ),
-            )
-            .child(
-                // Compact toolbar with soft layered surfaces and quiet borders.
-                div()
-                    .h(px(46.))
-                    .w_full()
-                    .px(px(14.))
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .bg(rgba(0x29446045))
-                    .border_b_1()
-                    .border_color(rgba(0xe6f0ff50))
-                    .child(
-                        Button::new("new-button")
-                            .label("New tab")
-                            .ghost()
-                            .compact()
-                            .on_click(cx.listener(|this, _event, window, cx| {
-                                this.new_document(window, cx)
-                            })),
-                    )
-                    .child(
-                        Button::new("open-button")
-                            .label("Open")
-                            .ghost()
-                            .compact()
-                            .on_click(cx.listener(|this, _event, window, cx| {
-                                this.open_document(window, cx)
-                            })),
-                    )
-                    .child(
-                        Button::new("save-button")
-                            .label("Save")
-                            .primary()
-                            .compact()
-                            .on_click(cx.listener(|this, _event, window, cx| {
-                                this.save_document(window, cx)
-                            })),
-                    )
-                    .child(
-                        Button::new("save-as-button")
-                            .label("Save As")
-                            .ghost()
-                            .compact()
-                            .on_click(cx.listener(|this, _event, window, cx| {
-                                this.save_as(window, cx)
-                            })),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        div()
-                            .text_color(rgb(MUTED))
-                            .text_xs()
-                            .child("Ctrl+N   Ctrl+O   Ctrl+S"),
-                    ),
-            )
-            .child(
+                // One compact document strip replaces the separate identity,
+                // command and tab bars. The native Windows caption remains the
+                // only application title bar.
                 TabBar::new("document-tabs")
-                    .folder()
+                    .underline()
                     .w_full()
-                    .h(px(42.))
-                    .bg(rgba(0x1b33463e))
+                    .h(px(44.))
+                    .bg(rgb(CANVAS))
                     .border_b_1()
-                    .border_color(rgba(0xdbeaff48))
+                    .border_color(rgb(HAIRLINE))
                     .children(tabs)
                     .selected_index(active_index)
                     .on_click(cx.listener(|this, index, window, cx| {
@@ -756,7 +639,8 @@ impl Render for LucentApp {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(2.))
+                            .gap(px(4.))
+                            .px(px(8.))
                             .child(
                                 Button::new("add-tab-button")
                                     .label("+")
@@ -764,6 +648,33 @@ impl Render for LucentApp {
                                     .compact()
                                     .on_click(cx.listener(|this, _event, window, cx| {
                                         this.new_document(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("open-button")
+                                    .label("Open")
+                                    .ghost()
+                                    .compact()
+                                    .on_click(cx.listener(|this, _event, window, cx| {
+                                        this.open_document(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("save-button")
+                                    .label("Save")
+                                    .primary()
+                                    .compact()
+                                    .on_click(cx.listener(|this, _event, window, cx| {
+                                        this.save_document(window, cx)
+                                    })),
+                            )
+                            .child(
+                                Button::new("save-as-button")
+                                    .label("Save As")
+                                    .ghost()
+                                    .compact()
+                                    .on_click(cx.listener(|this, _event, window, cx| {
+                                        this.save_as(window, cx)
                                     })),
                             )
                             .child(
@@ -792,8 +703,7 @@ impl Render for LucentApp {
                     .right(encoding)
                     .right(eol)
                     .right(if dirty { "Modified" } else { "Saved" })
-                    .right(SharedString::from(active_path))
-                    .bg(rgba(0x1d3a5047))
+                    .bg(rgb(PARCHMENT))
                     .text_color(rgb(MUTED)),
             )
     }
