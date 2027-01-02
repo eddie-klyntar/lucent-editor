@@ -909,7 +909,7 @@ impl Render for LucentApp {
                                         .child(
                                             div()
                                                 .id("caption-minimize")
-                                                .size(size(px(46.), px(36.)))
+                                                .w(px(46.)).h(px(36.))
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
@@ -922,7 +922,7 @@ impl Render for LucentApp {
                                         .child(
                                             div()
                                                 .id("caption-maximize")
-                                                .size(size(px(46.), px(36.)))
+                                                .w(px(46.)).h(px(36.))
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
@@ -935,7 +935,7 @@ impl Render for LucentApp {
                                         .child(
                                             div()
                                                 .id("caption-close")
-                                                .size(size(px(46.), px(36.)))
+                                                .w(px(46.)).h(px(36.))
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
