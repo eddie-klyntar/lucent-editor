@@ -206,7 +206,7 @@ impl CompletionProvider for LocalPredictorProvider {
         _window: &mut Window,
         _cx: &mut gpui::App,
     ) -> Task<anyhow::Result<CompletionResponse>> {
-        if !self.enabled.get() {
+        if !self.enabled.get() && self.profile.borrow().is_none() {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
         let before = line_before_cursor(rope, offset);
@@ -233,15 +233,17 @@ impl CompletionProvider for LocalPredictorProvider {
             candidates.push((candidate, "From this document"));
         }
 
-        let learned_candidates = self
-            .model
-            .borrow_mut()
-            .complete(prefix, MAX_LOCAL_COMPLETIONS);
-        for candidate in learned_candidates {
-            if !candidates.iter().any(|(existing, _)| {
-                existing.text.eq_ignore_ascii_case(&candidate.text)
-            }) {
-                candidates.push((candidate, "Learned locally"));
+        if self.enabled.get() {
+            let learned_candidates = self
+                .model
+                .borrow_mut()
+                .complete(prefix, MAX_LOCAL_COMPLETIONS);
+            for candidate in learned_candidates {
+                if !candidates.iter().any(|(existing, _)| {
+                    existing.text.eq_ignore_ascii_case(&candidate.text)
+                }) {
+                    candidates.push((candidate, "Learned locally"));
+                }
             }
         }
 
@@ -282,7 +284,7 @@ impl CompletionProvider for LocalPredictorProvider {
         _window: &mut Window,
         _cx: &mut gpui::App,
     ) -> Task<anyhow::Result<InlineCompletionResponse>> {
-        if !self.enabled.get() {
+        if !self.enabled.get() && self.profile.borrow().is_none() {
             return Task::ready(Ok(InlineCompletionResponse::Array(Vec::new())));
         }
         let before = line_before_cursor(rope, offset);
@@ -303,12 +305,12 @@ impl CompletionProvider for LocalPredictorProvider {
                 }
             }
 
-            if let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned() {
-                if let Some(suffix) = candidate.text.strip_prefix(prefix) {
-                    if !suffix.is_empty() {
-                        return Task::ready(Ok(Self::inline_item(suffix.to_string())));
-                    }
-                }
+            if self.enabled.get()
+                && let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned()
+                && let Some(suffix) = candidate.text.strip_prefix(prefix)
+                && !suffix.is_empty()
+            {
+                return Task::ready(Ok(Self::inline_item(suffix.to_string())));
             }
         }
 
@@ -325,10 +327,11 @@ impl CompletionProvider for LocalPredictorProvider {
                 return Task::ready(Ok(Self::inline_item(candidate.text)));
             }
 
-            if let Some(previous) = context.last() {
-                if let Some(candidate) = self.model.borrow().next_words(previous, 1).first() {
-                    return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
-                }
+            if self.enabled.get()
+                && let Some(previous) = context.last()
+                && let Some(candidate) = self.model.borrow().next_words(previous, 1).first()
+            {
+                return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
             }
         }
 
@@ -345,7 +348,7 @@ impl CompletionProvider for LocalPredictorProvider {
         new_text: &str,
         _cx: &mut gpui::App,
     ) -> bool {
-        self.enabled.get()
+        (self.enabled.get() || self.profile.borrow().is_some())
             && !new_text.is_empty()
             && new_text.chars().all(is_prediction_word_char)
     }
