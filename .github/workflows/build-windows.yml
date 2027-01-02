@@ -90,10 +90,11 @@ jobs:
           This build uses Rust + GPUI and does not require React, Vite, Tauri,
           or WebView2. The former Tauri stack is preserved under legacy/tauri-react.
 
-          Included: native Windows caption controls and embedded LUCENT icon,
-          an opaque light workspace, GPUI Kit code editor and reusable controls,
-          Syntect-backed highlighting for mapped source languages, multi-document
-          tabs, native file dialogs and encoding-aware file handling.
+          Included: embedded LUCENT icon and hidden Windows caption with
+          top-edge reveal, native drag/minimize/maximize/close hit zones, opaque
+          light/dark themes with a saved preference, GPUI Kit code editor and
+          reusable controls, Syntect highlighting, multi-document tabs, native
+          file dialogs and encoding-aware file handling.
 
           Follow-up work: broader language detection, find/replace, completion,
           recovery UI, language-server integration, and large-file/binary inspection.
