@@ -1522,7 +1522,7 @@ impl Drop for LucentApp {
 
 #[cfg(test)]
 mod language_detection_tests {
-    use super::LucentApp;
+    use super::{LucentApp, Predictor};
     use std::path::Path;
 
     #[test]
