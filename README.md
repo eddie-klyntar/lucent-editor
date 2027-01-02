@@ -21,7 +21,7 @@ The previous React/Vite/Tauri stack is preserved under
 The current native prototype includes:
 
 - A native GPUI application window with a centered initial work area, a hidden Windows system caption, a 12px top-edge reveal strip, native drag/minimize/maximize/close hit zones, and a custom LUCENT executable icon.
-- Deliberately opaque light and dark workspaces. Light mode uses a white editor canvas and parchment chrome; dark mode uses the supplied near-black tile surfaces. Both retain near-black/white text as appropriate and the single Action Blue interactive accent. The selected theme is saved in the user's configuration directory; no Acrylic or translucent chrome is used.
+- Deliberately opaque light and dark workspaces. Light mode uses a white editor canvas/gutter, a subtle parchment current line and parchment chrome; dark mode uses `#252527` for the continuous editor/gutter surface, `#2a2a2c` for the active line and tab surface, and `#272729` for chrome. Line numbers are deliberately muted, active line numbers are stronger, and the single Action Blue remains the interactive accent. The selected theme is saved in the user's configuration directory; no Acrylic or translucent chrome is used.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
 - New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S. The Light / Dark switch is in the tab/action strip and can also be toggled with Ctrl+Shift+T.
 - GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping and native text input, with Syntect-backed syntax highlighting for mapped source-language extensions.
