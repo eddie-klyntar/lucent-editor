@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::predictor::{adapt_case, tokens, Candidate};
 
 const MAX_ANALYSIS_BYTES: usize = 8 * 1024 * 1024;
-const MAX_PROFILE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_PROFILE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_PROFILE_WORDS: usize = 25_000;
 const MAX_PROFILE_NGRAMS: usize = 50_000;
 const MAX_ANALYSIS_TOKENS: usize = 1_000_000;
@@ -50,6 +50,7 @@ pub struct DocumentProfile {
     kind: DocumentKind,
     fingerprint: u64,
     word_total: usize,
+    analyzed_bytes: usize,
     words: BTreeMap<String, u32>,
     bigrams: Vec<PhraseCount>,
     trigrams: Vec<PhraseCount>,
@@ -344,6 +345,7 @@ impl DocumentProfile {
             kind,
             fingerprint: fingerprint(text),
             word_total,
+            analyzed_bytes: text.len(),
             words,
             bigrams: bigram_entries(bigrams),
             trigrams: trigram_entries(trigrams),
@@ -364,7 +366,7 @@ impl DocumentProfile {
             unique_words: self.words.len(),
             bigrams: self.bigrams.len(),
             trigrams: self.trigrams.len(),
-            analyzed_bytes: 0,
+            analyzed_bytes: self.analyzed_bytes,
         }
     }
 
@@ -480,6 +482,7 @@ impl DocumentProfile {
         let bytes = std::fs::read(path).ok()?;
         let profile: Self = serde_json::from_slice(&bytes).ok()?;
         if profile.version != PROFILE_VERSION
+            || profile.analyzed_bytes > MAX_ANALYSIS_BYTES
             || profile.words.len() > MAX_PROFILE_WORDS
             || profile.bigrams.len() > MAX_PROFILE_NGRAMS
             || profile.trigrams.len() > MAX_PROFILE_NGRAMS
@@ -512,7 +515,7 @@ fn edit_distance_bounded(left: &str, right: &str, maximum: usize) -> Option<usiz
         current[0] = row + 1;
         let mut row_minimum = current[0];
         for (column, right_char) in right.iter().enumerate() {
-            let substitution = previous[column] + usize::from(left_char != right_char);
+            let substitution = previous[column] + if left_char != right_char { 1 } else { 0 };
             current[column + 1] = (previous[column + 1] + 1)
                 .min(current[column] + 1)
                 .min(substitution);
