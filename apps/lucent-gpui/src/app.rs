@@ -1427,6 +1427,87 @@ impl Render for LucentApp {
             div().id("editor-input").child("No document")
         };
 
+        let analysis_pending = self
+            .active_document()
+            .map(|tab| tab.analysis_pending)
+            .unwrap_or(false);
+        let analysis_running = self
+            .active_document()
+            .map(|tab| tab.analysis_running)
+            .unwrap_or(false);
+        let analysis_banner = div()
+            .id("document-analysis-banner")
+            .when(analysis_pending, |banner| {
+                if analysis_running {
+                    banner
+                        .w_full()
+                        .px(px(18.))
+                        .py(px(10.))
+                        .bg(rgb(colors.chrome))
+                        .border_b_1()
+                        .border_color(rgb(colors.hairline))
+                        .child(
+                            div()
+                                .text_color(rgb(colors.muted))
+                                .child("Analysing this document locally in the background…"),
+                        )
+                } else {
+                    banner
+                        .w_full()
+                        .px(px(18.))
+                        .py(px(9.))
+                        .bg(rgb(colors.chrome))
+                        .border_b_1()
+                        .border_color(rgb(colors.hairline))
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(16.))
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex_col()
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .text_color(rgb(colors.text))
+                                        .text_size(px(13.))
+                                        .child("Analyse this document?"),
+                                )
+                                .child(
+                                    div()
+                                        .text_color(rgb(colors.muted))
+                                        .text_size(px(11.))
+                                        .child("Build a local vocabulary and phrase profile to improve autocomplete and spelling suggestions. Nothing is uploaded."),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(7.))
+                                .child(
+                                    Button::new("analyse-document")
+                                        .label("Analyse")
+                                        .primary()
+                                        .compact()
+                                        .on_click(cx.listener(|this, _event, window, cx| {
+                                            this.analyze_active_document(window, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new("skip-document-analysis")
+                                        .label("Not now")
+                                        .ghost()
+                                        .compact()
+                                        .on_click(cx.listener(|this, _event, _window, cx| {
+                                            this.dismiss_document_analysis(cx);
+                                        })),
+                                ),
+                        )
+                }
+            });
+
         let tabs = self
             .tabs
             .iter()
@@ -1700,6 +1781,7 @@ impl Render for LucentApp {
                             ),
                     ),
             )
+            .child(analysis_banner)
             .child(
                 div()
                     .id("editor-scroll")
