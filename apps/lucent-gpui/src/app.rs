@@ -131,6 +131,7 @@ fn completed_word_boundary_offset(before: &str, cursor_offset: usize, prefix_sta
 
 struct LocalPredictorProvider {
     model: Rc<RefCell<Predictor>>,
+    profile: Rc<RefCell<Option<DocumentProfile>>>,
     enabled: Rc<Cell<bool>>,
     dirty: Rc<Cell<bool>>,
     last_learned: RefCell<Option<(usize, String, String)>>,
@@ -139,11 +140,13 @@ struct LocalPredictorProvider {
 impl LocalPredictorProvider {
     fn new(
         model: Rc<RefCell<Predictor>>,
+        profile: Rc<RefCell<Option<DocumentProfile>>>,
         enabled: Rc<Cell<bool>>,
         dirty: Rc<Cell<bool>>,
     ) -> Self {
         Self {
             model,
+            profile,
             enabled,
             dirty,
             last_learned: RefCell::new(None),
@@ -219,16 +222,49 @@ impl CompletionProvider for LocalPredictorProvider {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
 
-        let candidates = self
+        let mut candidates = Vec::<(Candidate, &'static str)>::new();
+        let document_candidates = self
+            .profile
+            .borrow()
+            .as_ref()
+            .map(|profile| profile.complete(prefix, MAX_LOCAL_COMPLETIONS))
+            .unwrap_or_default();
+        for candidate in document_candidates {
+            candidates.push((candidate, "From this document"));
+        }
+
+        let learned_candidates = self
             .model
             .borrow_mut()
             .complete(prefix, MAX_LOCAL_COMPLETIONS);
+        for candidate in learned_candidates {
+            if !candidates.iter().any(|(existing, _)| {
+                existing.text.eq_ignore_ascii_case(&candidate.text)
+            }) {
+                candidates.push((candidate, "Learned locally"));
+            }
+        }
+
+        // If no exact prefix match exists, offer carefully bounded spelling
+        // suggestions from this document. These are never applied silently.
+        if candidates.is_empty() {
+            let corrections = self.profile
+                .borrow()
+                .as_ref()
+                .map(|profile| profile.corrections(prefix, 3))
+                .unwrap_or_default();
+            for candidate in corrections {
+                candidates.push((candidate, "Possible spelling correction"));
+            }
+        }
+
         let items = candidates
             .into_iter()
-            .map(|candidate| CompletionItem {
+            .take(MAX_LOCAL_COMPLETIONS)
+            .map(|(candidate, detail)| CompletionItem {
                 label: candidate.text.clone(),
                 kind: Some(CompletionItemKind::TEXT),
-                detail: Some("Learned locally".into()),
+                detail: Some(detail.into()),
                 filter_text: Some(prefix.to_string()),
                 insert_text: Some(candidate.text),
                 sort_text: Some(format!("{:010}", u32::MAX - candidate.score)),
@@ -253,23 +289,46 @@ impl CompletionProvider for LocalPredictorProvider {
         self.learn_finished_word(&before, offset);
 
         let (prefix, _) = trailing_word(&before);
-        if prefix.chars().count() >= 2
-            && let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned()
-            && let Some(suffix) = candidate.text.strip_prefix(prefix)
-            && !suffix.is_empty()
-        {
-            return Task::ready(Ok(Self::inline_item(suffix.to_string())));
+
+        if prefix.chars().count() >= 2 {
+            let document_candidate = self.profile
+                .borrow()
+                .as_ref()
+                .and_then(|profile| profile.complete(prefix, 1).into_iter().next());
+            if let Some(candidate) = document_candidate {
+                if let Some(suffix) = candidate.text.strip_prefix(prefix) {
+                    if !suffix.is_empty() {
+                        return Task::ready(Ok(Self::inline_item(suffix.to_string())));
+                    }
+                }
+            }
+
+            if let Some(candidate) = self.model.borrow_mut().complete(prefix, 1).first().cloned() {
+                if let Some(suffix) = candidate.text.strip_prefix(prefix) {
+                    if !suffix.is_empty() {
+                        return Task::ready(Ok(Self::inline_item(suffix.to_string())));
+                    }
+                }
+            }
         }
 
-        // Ferrite's next-word completion: suggest one learned follower after a
-        // single space, as quiet inline text rather than a blocking popup.
-        if before.ends_with(' ') && !before.ends_with("  ") {
-            let trimmed = before.trim_end();
-            let (previous, _) = trailing_word(trimmed);
-            if !previous.is_empty()
-                && let Some(candidate) = self.model.borrow().next_words(previous, 1).first()
+        // Prefer a two-word document context (trigrams), then fall back to the
+        // global one-word model. Both remain quiet inline ghost-text suggestions.
+        if before.chars().next_back().is_some_and(is_prediction_boundary) {
+            let context = previous_words(&before, 2);
+            let context_refs = context.iter().map(String::as_str).collect::<Vec<_>>();
+            if let Some(candidate) = self.profile
+                .borrow()
+                .as_ref()
+                .and_then(|profile| profile.next_words(&context_refs, 1).into_iter().next())
             {
-                return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
+                return Task::ready(Ok(Self::inline_item(candidate.text)));
+            }
+
+            if let Some(previous) = context.last() {
+                if let Some(candidate) = self.model.borrow().next_words(previous, 1).first() {
+                    return Task::ready(Ok(Self::inline_item(candidate.text.clone())));
+                }
             }
         }
 
