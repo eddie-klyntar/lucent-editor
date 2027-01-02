@@ -1115,7 +1115,6 @@ mod language_detection_tests {
         assert_eq!(LucentApp::editor_language(Some(Path::new("README"))), None);
         assert_eq!(LucentApp::editor_language(None), None);
     }
-}
 
     #[test]
     fn dark_palette_uses_the_defined_near_black_surfaces_and_link_blue() {
