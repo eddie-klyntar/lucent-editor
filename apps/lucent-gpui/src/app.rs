@@ -1,6 +1,7 @@
 use std::{
     env, fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 use gpui::{
@@ -30,6 +31,10 @@ use crate::{NewDocument, OpenDocument, SaveDocument, ToggleTheme};
 #[derive(Clone, Copy)]
 struct LucentPalette {
     editor_bg: u32,
+    editor_active_line: u32,
+    editor_line_number: u32,
+    editor_active_line_number: u32,
+    editor_invisible: u32,
     canvas: u32,
     chrome: u32,
     text: u32,
@@ -42,7 +47,12 @@ struct LucentPalette {
 }
 
 const LIGHT_PALETTE: LucentPalette = LucentPalette {
+    // The editor and its line-number gutter are one continuous white surface.
     editor_bg: 0xffffff,
+    editor_active_line: 0xf5f5f7,
+    editor_line_number: 0x7a7a7a,
+    editor_active_line_number: 0x1d1d1f,
+    editor_invisible: 0xc7c7cc,
     canvas: 0xffffff,
     chrome: 0xf5f5f7,
     text: 0x1d1d1f,
@@ -55,7 +65,13 @@ const LIGHT_PALETTE: LucentPalette = LucentPalette {
 };
 
 const DARK_PALETTE: LucentPalette = LucentPalette {
+    // Near-black surfaces are deliberately close in value, not separate
+    // black panels. Gutter == canvas; only the active line steps up one shade.
     editor_bg: 0x252527,
+    editor_active_line: 0x2a2a2c,
+    editor_line_number: 0x7a7a7a,
+    editor_active_line_number: 0xffffff,
+    editor_invisible: 0x626266,
     canvas: 0x2a2a2c,
     chrome: 0x272729,
     text: 0xffffff,
@@ -63,7 +79,7 @@ const DARK_PALETTE: LucentPalette = LucentPalette {
     accent: 0x0066cc,
     link_accent: 0x2997ff,
     focus: 0x0071e3,
-    hairline: 0x333333,
+    hairline: 0x3a3a3c,
     control_hover: 0x3a3a3d,
 };
 
@@ -72,6 +88,14 @@ fn palette(dark_mode: bool) -> LucentPalette {
         DARK_PALETTE
     } else {
         LIGHT_PALETTE
+    }
+}
+
+impl LucentPalette {
+    fn editor_gutter_background(self) -> u32 {
+        // A shared colour is intentional: line numbers sit on the editor
+        // canvas and do not read as a separate sidebar or dock.
+        self.editor_bg
     }
 }
 
@@ -122,6 +146,10 @@ fn apply_lucent_theme(dark_mode: bool, cx: &mut gpui::App) {
 
     Theme::update(cx, |theme| {
         let background = rgb(colors.editor_bg).into();
+        let editor_active_line = rgb(colors.editor_active_line).into();
+        let editor_line_number = rgb(colors.editor_line_number).into();
+        let editor_active_line_number = rgb(colors.editor_active_line_number).into();
+        let editor_invisible = rgb(colors.editor_invisible).into();
         let canvas = rgb(colors.canvas).into();
         let chrome = rgb(colors.chrome).into();
         let text = rgb(colors.text).into();
@@ -149,6 +177,7 @@ fn apply_lucent_theme(dark_mode: bool, cx: &mut gpui::App) {
         theme.colors.foreground = text;
         theme.colors.border = hairline;
         theme.colors.input = hairline;
+        theme.colors.caret = action_blue;
         theme.colors.muted = chrome;
         theme.colors.muted_foreground = muted;
 
@@ -166,15 +195,31 @@ fn apply_lucent_theme(dark_mode: bool, cx: &mut gpui::App) {
         theme.colors.tab_foreground = muted;
         theme.colors.tab_active_foreground = text;
 
-        theme.colors.sidebar = chrome;
+        // Keep any future sidebar/panel surfaces continuous with the editor.
+        // The text editor's own gutter is styled below from the same value.
+        theme.colors.sidebar = background;
+        theme.colors.sidebar_border = background;
         theme.colors.sidebar_foreground = text;
         theme.colors.list = canvas;
         theme.colors.list_hover = chrome;
         theme.colors.list_active = chrome;
-        theme.colors.scrollbar = chrome;
+        theme.colors.scrollbar = background;
         theme.colors.scrollbar_thumb = muted;
         theme.colors.scrollbar_thumb_hover = text;
         theme.colors.selection = focus_blue;
+
+        // Preserve the mode's existing syntax-token colours, but override the
+        // editor chrome. In particular, never let the default dark theme turn
+        // the line-number gutter into a separate black column.
+        let mut highlight_theme = (*theme.highlight_theme).clone();
+        highlight_theme.style.editor_background = Some(background);
+        highlight_theme.style.editor_foreground = Some(text);
+        highlight_theme.style.editor_gutter_background = Some(background);
+        highlight_theme.style.editor_active_line = Some(editor_active_line);
+        highlight_theme.style.editor_line_number = Some(editor_line_number);
+        highlight_theme.style.editor_active_line_number = Some(editor_active_line_number);
+        highlight_theme.style.editor_invisible = Some(editor_invisible);
+        theme.highlight_theme = Arc::new(highlight_theme);
     });
 }
 
@@ -1137,7 +1182,18 @@ mod language_detection_tests {
         assert_eq!(palette.chrome, 0x272729);
         assert_eq!(palette.canvas, 0x2a2a2c);
         assert_eq!(palette.editor_bg, 0x252527);
+        assert_eq!(palette.editor_active_line, 0x2a2a2c);
+        assert_eq!(palette.editor_gutter_background(), palette.editor_bg);
         assert_eq!(palette.link_accent, 0x2997ff);
         assert_eq!(palette.accent, 0x0066cc);
+    }
+
+    #[test]
+    fn light_editor_and_gutter_share_the_white_canvas() {
+        let palette = super::palette(false);
+        assert_eq!(palette.editor_bg, 0xffffff);
+        assert_eq!(palette.editor_gutter_background(), palette.editor_bg);
+        assert_eq!(palette.editor_active_line, 0xf5f5f7);
+        assert_eq!(palette.chrome, 0xf5f5f7);
     }
 }
