@@ -68,7 +68,7 @@ fn save_prediction_preference(enabled: bool) {
 }
 
 fn line_before_cursor(rope: &Rope, offset: usize) -> String {
-    let offset = offset.min(rope.len_bytes());
+    // GPUI Kit's RopeExt::offset_to_point clips this byte offset safely.
     let point = rope.offset_to_point(offset);
     let start = rope.line_start_offset(point.row);
     rope.slice(start..offset).to_string()
