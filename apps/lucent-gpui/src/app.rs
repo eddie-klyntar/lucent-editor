@@ -1005,6 +1005,90 @@ impl LucentApp {
         self.predictor_dirty.set(true);
     }
 
+    fn dismiss_document_analysis(&mut self, cx: &mut Context<Self>) {
+        if let Some(index) = self.active_index() {
+            if self.tabs[index].analysis_pending && !self.tabs[index].analysis_running {
+                self.tabs[index].analysis_pending = false;
+                self.message = "Document analysis skipped for this session".into();
+                cx.notify();
+            }
+        }
+    }
+
+    fn analyze_active_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(index) = self.active_index() else {
+            return;
+        };
+        if !self.tabs[index].analysis_pending || self.tabs[index].analysis_running {
+            return;
+        }
+
+        let content = self.tabs[index].current_text(cx);
+        if content.len() > 8 * 1024 * 1024 {
+            self.tabs[index].analysis_pending = false;
+            self.message = "Document exceeds the 8 MiB analysis limit".into();
+            cx.notify();
+            return;
+        }
+
+        let kind = Self::document_kind(self.tabs[index].path.as_deref());
+        let profile_handle = self.tabs[index].analysis_profile.clone();
+        let profile_path = self.tabs[index]
+            .path
+            .as_deref()
+            .and_then(document_profile_path);
+        self.tabs[index].analysis_running = true;
+        self.message = "Analysing document locally in the background…".into();
+        cx.notify();
+
+        cx.spawn_in(window, async move |this, cx| {
+            let result = cx.background_executor()
+                .spawn(async move {
+                    let profile = DocumentProfile::analyze(&content, kind)?;
+                    Ok::<_, std::io::Error>((profile, content))
+                })
+                .await;
+
+            let _ = this.update_in(cx, |this, _window, cx| {
+                let Some(index) = this.tabs.iter().position(|tab| {
+                    Rc::ptr_eq(&tab.analysis_profile, &profile_handle)
+                }) else {
+                    return;
+                };
+
+                this.tabs[index].analysis_running = false;
+                match result {
+                    Ok((profile, analyzed_content)) => {
+                        let current_content = this.tabs[index].current_text(cx);
+                        if current_content != analyzed_content {
+                            this.tabs[index].analysis_pending = true;
+                            this.message = "Document changed during analysis · analyse again to refresh its profile".into();
+                        } else {
+                            let stats = profile.stats();
+                            let persisted = profile_path
+                                .as_ref()
+                                .is_some_and(|path| profile.save(path).is_ok());
+                            *profile_handle.borrow_mut() = Some(profile);
+                            this.tabs[index].analysis_pending = false;
+                            this.message = format!(
+                                "Document analysed · {} words · {} phrase patterns{}",
+                                stats.words,
+                                stats.bigrams + stats.trigrams,
+                                if persisted { " · saved locally" } else { " · available this session" }
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        this.tabs[index].analysis_pending = false;
+                        this.message = format!("Document analysis failed: {error}");
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn close_tab(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
         if index >= self.tabs.len() {
             return;
