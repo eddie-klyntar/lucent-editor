@@ -1,6 +1,8 @@
 use std::{
     cell::{Cell, RefCell},
+    collections::HashSet,
     env, fs,
+    hash::{Hash, Hasher},
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
@@ -44,18 +46,14 @@ fn predictor_path() -> Option<PathBuf> {
 }
 
 fn prediction_preference_path() -> Option<PathBuf> {
-    theme_preference_path().and_then(|path| dir_path(&path).map(|dir| dir.join("suggestions.txt")))
-}
-
-fn dir_path(path: &Path) -> Option<&Path> {
-    path.parent()
+    theme_preference_path().and_then(|path| path.parent().map(|dir| dir.join("suggestions.txt")))
 }
 
 fn load_prediction_preference() -> bool {
     prediction_preference_path()
         .and_then(|path| fs::read_to_string(path).ok())
         .and_then(|value| value.trim().parse::<bool>().ok())
-        .unwrap_or(true)
+        .unwrap_or(false)
 }
 
 fn save_prediction_preference(enabled: bool) {
@@ -558,6 +556,7 @@ struct LucentApp {
     predictor: Rc<RefCell<Predictor>>,
     predictor_dirty: Rc<Cell<bool>>,
     predictor_enabled: Rc<Cell<bool>>,
+    learned_document_fingerprints: HashSet<u64>,
 }
 
 impl LucentApp {
@@ -683,12 +682,17 @@ impl LucentApp {
             tabs: Vec::new(),
             active_tab: 0,
             untitled_counter: 0,
-            message: "Ready · local suggestions enabled".into(),
+            message: if predictor_enabled.get() {
+                "Ready · local suggestions enabled".into()
+            } else {
+                "Ready · local suggestions off".into()
+            },
             dark_mode,
             caption_revealed: false,
             predictor,
             predictor_dirty,
             predictor_enabled,
+            learned_document_fingerprints: HashSet::new(),
         };
         app.create_text_tab(
             NewTextDocument {
@@ -814,11 +818,33 @@ impl LucentApp {
         let enabled = !self.predictor_enabled.get();
         self.predictor_enabled.set(enabled);
         save_prediction_preference(enabled);
+        if enabled {
+            // Enabling is explicit consent to learn from the documents already
+            // open in this session. Fingerprints prevent repeated toggles from
+            // artificially inflating the same document's word frequencies.
+            let texts = self.tabs.iter().map(|tab| tab.current_text(cx)).collect::<Vec<_>>();
+            for text in texts {
+                self.learn_from_document(&text);
+            }
+        }
         self.message = if enabled {
-            "Local word suggestions enabled".into()
+            "Local suggestions enabled · learned data stays on this device".into()
         } else {
-            "Local word suggestions paused".into()
+            "Local suggestions paused".into()
         };
+        cx.notify();
+    }
+
+    fn clear_prediction_history(&mut self, cx: &mut Context<Self>) {
+        self.predictor.borrow_mut().clear();
+        self.learned_document_fingerprints.clear();
+        self.predictor_dirty.set(true);
+        let saved = predictor_path()
+            .is_some_and(|path| self.predictor.borrow().save(&path).is_ok());
+        if saved {
+            self.predictor_dirty.set(false);
+        }
+        self.message = "Local suggestion history cleared".into();
         cx.notify();
     }
 
@@ -829,6 +855,11 @@ impl LucentApp {
         let mut end = text.len().min(PREDICTION_LEARN_LIMIT);
         while !text.is_char_boundary(end) {
             end -= 1;
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        text[..end].hash(&mut hasher);
+        if !self.learned_document_fingerprints.insert(hasher.finish()) {
+            return;
         }
         self.predictor.borrow_mut().learn(&text[..end]);
         self.predictor_dirty.set(true);
@@ -1404,13 +1435,24 @@ impl Render for LucentApp {
                             )
                             .child(
                                 Button::new("prediction-toggle")
-                                    .label(if self.predictor_enabled.get() { "Suggest On" } else { "Suggest Off" })
+                                    .label(if self.predictor_enabled.get() { "Local On" } else { "Local Off" })
                                     .ghost()
                                     .compact()
                                     .on_click(cx.listener(|this, _event, _window, cx| {
                                         this.toggle_prediction(cx);
                                     })),
                             )
+                            .when(self.predictor_enabled.get(), |actions| {
+                                actions.child(
+                                    Button::new("clear-prediction-history")
+                                        .label("Clear")
+                                        .ghost()
+                                        .compact()
+                                        .on_click(cx.listener(|this, _event, _window, cx| {
+                                            this.clear_prediction_history(cx);
+                                        })),
+                                )
+                            })
                             .child(
                                 Button::new("close-active-tab")
                                     .label("×")
