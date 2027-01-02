@@ -1452,7 +1452,7 @@ impl Render for LucentApp {
                                         this.toggle_prediction(cx);
                                     })),
                             )
-                            .when(self.predictor_enabled.get(), |actions| {
+                            .when(!self.predictor.borrow().is_empty(), |actions| {
                                 actions.child(
                                     Button::new("clear-prediction-history")
                                         .label("Clear")
