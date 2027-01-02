@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{
     Context, Focusable, KeyBinding, Render, SharedString, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, rgb, rgba,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, rgb,
     relative, size,
 };
 use gpui_platform::application;
