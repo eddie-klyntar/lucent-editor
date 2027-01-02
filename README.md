@@ -20,10 +20,10 @@ The previous React/Vite/Tauri stack is preserved under
 
 The current native prototype includes:
 
-- A native GPUI application window with a centered initial work area, genuine Windows caption controls, and a custom LUCENT executable icon.
-- A deliberately opaque, light workspace: white editor canvas, parchment application/status surfaces, near-black text, muted metadata and a single Action Blue accent. The native Windows caption controls and custom multi-resolution executable icon are retained; no Acrylic or translucent chrome is used.
+- A native GPUI application window with a centered initial work area, a hidden Windows system caption, a six-pixel top-edge reveal strip, native drag/minimize/maximize/close hit zones, and a custom LUCENT executable icon.
+- Deliberately opaque light and dark workspaces. Light mode uses a white editor canvas and parchment chrome; dark mode uses the supplied near-black tile surfaces. Both retain near-black/white text as appropriate and the single Action Blue interactive accent. The selected theme is saved in the user's configuration directory; no Acrylic or translucent chrome is used.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
-- New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
+- New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S. The Light / Dark switch is in the tab/action strip and can also be toggled with Ctrl+Shift+T.
 - GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping and native text input, with Syntect-backed syntax highlighting for mapped source-language extensions.
 - GPUI Kit buttons, TabBar and StatusBar replace the hand-built common controls.
 - The existing core's safe text classification, encoding detection and
@@ -86,7 +86,7 @@ legacy/tauri-react/ preserved former React + Vite + Tauri stack
 .github/workflows/ active native Windows build
 ```
 
-The editor shell deliberately uses opaque surfaces so text remains the visual focus and the workspace stays predictable across Windows accessibility, contrast, remote-session and power settings. The native Windows caption area remains owned by the operating system.
+The editor shell deliberately uses opaque surfaces so text remains the visual focus and the workspace stays predictable across Windows accessibility, contrast, remote-session and power settings. On Windows, GPUI hides the system caption and the app reveals its custom caption only while the pointer is at the top edge; the controls still use native Windows hit testing.
 
 The editor renderer is the experiment's highest-risk component. Do not mark
 Unicode bidi, selection, syntax highlighting, large-file performance or
