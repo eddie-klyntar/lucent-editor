@@ -121,10 +121,10 @@ impl Predictor {
         let Some(id) = self.intern(word) else {
             return;
         };
-        if let Some(previous) = previous.filter(|value| is_word(value))
-            && let Some(before) = self.lookup(previous)
-        {
-            self.count_pair(before, id);
+        if let Some(previous) = previous.filter(|value| is_word(value)) {
+            if let Some(before) = self.lookup(previous) {
+                self.count_pair(before, id);
+            }
         }
     }
 
