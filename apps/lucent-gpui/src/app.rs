@@ -138,6 +138,8 @@ struct LucentApp {
 }
 
 impl LucentApp {
+    // These canonical names feed GPUI Kit's existing Syntect highlighter.
+    // Unknown or unsupported extensions intentionally remain plain text.
     fn editor_language(path: Option<&Path>) -> Option<&'static str> {
         let path = path?;
         let file_name = path.file_name()?.to_str()?.to_ascii_lowercase();
@@ -786,5 +788,43 @@ impl Render for LucentApp {
                     .bg(rgb(PARCHMENT))
                     .text_color(rgb(MUTED)),
             )
+    }
+}
+
+
+#[cfg(test)]
+mod language_detection_tests {
+    use super::LucentApp;
+    use std::path::Path;
+
+    #[test]
+    fn maps_common_source_and_build_files() {
+        let cases = [
+            ("src/main.rs", "rust"),
+            ("src/App.tsx", "typescript"),
+            ("scripts/tool.py", "python"),
+            ("Dockerfile.prod", "dockerfile"),
+            ("Makefile", "make"),
+            ("CMakeLists.txt", "cmake"),
+            ("src/View.vue", "vue"),
+        ];
+
+        for (path, expected) in cases {
+            assert_eq!(
+                LucentApp::editor_language(Some(Path::new(path))),
+                Some(expected),
+                "language detection failed for {path}",
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_files_remain_plain_text() {
+        assert_eq!(
+            LucentApp::editor_language(Some(Path::new("archive.bin"))),
+            None,
+        );
+        assert_eq!(LucentApp::editor_language(Some(Path::new("README"))), None);
+        assert_eq!(LucentApp::editor_language(None), None);
     }
 }
