@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::Arc,
+    time::Duration,
 };
 
 use gpui::{
@@ -165,7 +166,12 @@ impl CompletionProvider for LocalPredictorProvider {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
         let before = line_before_cursor(rope, offset);
-        let (prefix, _) = trailing_word(&before);
+        let (prefix, prefix_start) = trailing_word(&before);
+        // Learning from the boundary before the current prefix means a fast
+        // typist is not dependent on the debounced inline suggestion timer.
+        if prefix_start > 0 {
+            self.learn_finished_word(&before[..prefix_start], offset);
+        }
         if prefix.chars().count() < 2 {
             return Task::ready(Ok(CompletionResponse::Array(Vec::new())));
         }
@@ -227,6 +233,10 @@ impl CompletionProvider for LocalPredictorProvider {
         }
 
         Task::ready(Ok(InlineCompletionResponse::Array(Vec::new())))
+    }
+
+    fn inline_completion_debounce(&self) -> Duration {
+        Duration::from_millis(180)
     }
 
     fn is_completion_trigger(
