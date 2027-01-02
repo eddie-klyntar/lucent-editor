@@ -24,7 +24,7 @@ The current native prototype includes:
 - A deliberately opaque, light workspace: white editor canvas, parchment application/status surfaces, near-black text, muted metadata and a single Action Blue accent. The native Windows caption controls and custom multi-resolution executable icon are retained; no Acrylic or translucent chrome is used.
 - Multi-document tabs: New and Open create separate tabs, opening an already-open path activates its existing tab, and each tab keeps its own editor and file metadata.
 - New / Open / Save / Save As actions and Ctrl+N / Ctrl+O / Ctrl+S.
-- GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping, language-aware editing state and native text-input integration.
+- GPUI Kit's maintained code editor, including selection, line-number gutters, soft wrapping and native text input, with Syntect-backed syntax highlighting for mapped source-language extensions.
 - GPUI Kit buttons, TabBar and StatusBar replace the hand-built common controls.
 - The existing core's safe text classification, encoding detection and
   atomic conflict-checked save path.
@@ -34,9 +34,9 @@ The current native prototype includes:
 The file engine, document model, encoding and save/conflict logic remain LUCENT-owned. The editor widget and common controls are composed from GPUI Kit instead of being reimplemented locally.
 
 This is a **framework and rendering experiment**, not yet a feature-complete
-replacement. Text selection, mouse-based caret positioning, find/replace,
-syntax highlighting, completion, recovery/session UI, large-file preview and
-binary inspection are follow-up milestones. Dirty tabs are protected from
+replacement. Broader language and filename detection, find/replace, completion,
+recovery/session UI, large-file preview, binary inspection and language-server
+integration are follow-up milestones. Dirty tabs are protected from
 accidental closure; the current close-tab flow asks you to save first. Arabic and
 Hebrew shaping must be manually tested on Windows before it is called
 production-ready.
