@@ -40,20 +40,20 @@ pub fn run() {
         // Keep GPUI Kit's built-in controls on the same Action Blue and
         // neutral surfaces as the application-owned shell.
         Theme::update(cx, |theme| {
-            theme.colors.primary = rgb(0x0066cc);
-            theme.colors.primary_hover = rgb(0x0071e3);
-            theme.colors.primary_active = rgb(0x0066cc);
-            theme.colors.primary_foreground = rgb(0xffffff);
-            theme.colors.button_primary = rgb(0x0066cc);
-            theme.colors.button_primary_hover = rgb(0x0071e3);
-            theme.colors.button_primary_active = rgb(0x0066cc);
-            theme.colors.button_primary_foreground = rgb(0xffffff);
-            theme.colors.link = rgb(0x0066cc);
-            theme.colors.ring = rgb(0x0071e3);
-            theme.colors.background = rgb(0xffffff);
-            theme.colors.foreground = rgb(0x1d1d1f);
-            theme.colors.border = rgb(0xe0e0e0);
-            theme.colors.muted_foreground = rgb(0x7a7a7a);
+            theme.colors.primary = rgb(0x0066cc).into();
+            theme.colors.primary_hover = rgb(0x0071e3).into();
+            theme.colors.primary_active = rgb(0x0066cc).into();
+            theme.colors.primary_foreground = rgb(0xffffff).into();
+            theme.colors.button_primary = rgb(0x0066cc).into();
+            theme.colors.button_primary_hover = rgb(0x0071e3).into();
+            theme.colors.button_primary_active = rgb(0x0066cc).into();
+            theme.colors.button_primary_foreground = rgb(0xffffff).into();
+            theme.colors.link = rgb(0x0066cc).into();
+            theme.colors.ring = rgb(0x0071e3).into();
+            theme.colors.background = rgb(0xffffff).into();
+            theme.colors.foreground = rgb(0x1d1d1f).into();
+            theme.colors.border = rgb(0xe0e0e0).into();
+            theme.colors.muted_foreground = rgb(0x7a7a7a).into();
         });
         cx.bind_keys([
             KeyBinding::new("ctrl-n", NewDocument, Some("Lucent")),
