@@ -1,9 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
 
 use gpui::{
     Context, Focusable, KeyBinding, Render, SharedString, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, div, prelude::*, px, rgb,
-    relative, size,
+    WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowOptions, div,
+    prelude::*, px, rgb, relative, size,
 };
 use gpui_platform::application;
 use gpui_kit::component::{
@@ -20,45 +23,173 @@ use lucent_core::{
 };
 use rfd::AsyncFileDialog;
 
-use crate::{NewDocument, OpenDocument, SaveDocument};
+use crate::{NewDocument, OpenDocument, SaveDocument, ToggleTheme};
 
-// LUCENT's workspace palette, adapted from the supplied Apple-inspired design system.
-const EDITOR_BG: u32 = 0xffffff;
-const CANVAS: u32 = 0xffffff;
-const PARCHMENT: u32 = 0xf5f5f7;
-const TEXT: u32 = 0x1d1d1f;
-const MUTED: u32 = 0x7a7a7a;
-const ACCENT: u32 = 0x0066cc;
-const HAIRLINE: u32 = 0xe0e0e0;
+// Light and dark surfaces follow the supplied LUCENT design system.
+// Action Blue remains the single primary action color in both modes.
+#[derive(Clone, Copy)]
+struct LucentPalette {
+    editor_bg: u32,
+    canvas: u32,
+    chrome: u32,
+    text: u32,
+    muted: u32,
+    accent: u32,
+    link_accent: u32,
+    focus: u32,
+    hairline: u32,
+    control_hover: u32,
+}
+
+const LIGHT_PALETTE: LucentPalette = LucentPalette {
+    editor_bg: 0xffffff,
+    canvas: 0xffffff,
+    chrome: 0xf5f5f7,
+    text: 0x1d1d1f,
+    muted: 0x7a7a7a,
+    accent: 0x0066cc,
+    link_accent: 0x0066cc,
+    focus: 0x0071e3,
+    hairline: 0xe0e0e0,
+    control_hover: 0xe8e8ed,
+};
+
+const DARK_PALETTE: LucentPalette = LucentPalette {
+    editor_bg: 0x252527,
+    canvas: 0x2a2a2c,
+    chrome: 0x272729,
+    text: 0xffffff,
+    muted: 0xcccccc,
+    accent: 0x0066cc,
+    link_accent: 0x2997ff,
+    focus: 0x0071e3,
+    hairline: 0x333333,
+    control_hover: 0x3a3a3d,
+};
+
+fn palette(dark_mode: bool) -> LucentPalette {
+    if dark_mode {
+        DARK_PALETTE
+    } else {
+        LIGHT_PALETTE
+    }
+}
+
+fn theme_preference_path() -> Option<PathBuf> {
+    if let Some(app_data) = env::var_os("APPDATA") {
+        return Some(PathBuf::from(app_data).join("LUCENT").join("theme.txt"));
+    }
+
+    if let Some(config_home) = env::var_os("XDG_CONFIG_HOME") {
+        return Some(PathBuf::from(config_home).join("lucent").join("theme.txt"));
+    }
+
+    env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join(".config")
+            .join("lucent")
+            .join("theme.txt")
+    })
+}
+
+fn load_theme_preference() -> bool {
+    theme_preference_path()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("dark"))
+}
+
+fn save_theme_preference(dark_mode: bool) {
+    let Some(path) = theme_preference_path() else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, if dark_mode { "dark" } else { "light" });
+}
+
+fn apply_lucent_theme(dark_mode: bool, cx: &mut gpui::App) {
+    let colors = palette(dark_mode);
+    Theme::change(
+        if dark_mode {
+            ThemeMode::Dark
+        } else {
+            ThemeMode::Light
+        },
+        None,
+        cx,
+    );
+
+    Theme::update(cx, |theme| {
+        let background = rgb(colors.editor_bg).into();
+        let canvas = rgb(colors.canvas).into();
+        let chrome = rgb(colors.chrome).into();
+        let text = rgb(colors.text).into();
+        let muted = rgb(colors.muted).into();
+        let action_blue = rgb(colors.accent).into();
+        let link_blue = rgb(colors.link_accent).into();
+        let focus_blue = rgb(colors.focus).into();
+        let hairline = rgb(colors.hairline).into();
+
+        theme.colors.primary = action_blue;
+        theme.colors.primary_hover = focus_blue;
+        theme.colors.primary_active = action_blue;
+        theme.colors.primary_foreground = rgb(0xffffff).into();
+        theme.colors.button_primary = action_blue;
+        theme.colors.button_primary_hover = focus_blue;
+        theme.colors.button_primary_active = action_blue;
+        theme.colors.button_primary_foreground = rgb(0xffffff).into();
+
+        theme.colors.accent = link_blue;
+        theme.colors.accent_foreground = text;
+        theme.colors.link = link_blue;
+        theme.colors.ring = focus_blue;
+
+        theme.colors.background = background;
+        theme.colors.foreground = text;
+        theme.colors.border = hairline;
+        theme.colors.input = hairline;
+        theme.colors.muted = chrome;
+        theme.colors.muted_foreground = muted;
+
+        theme.colors.button = chrome;
+        theme.colors.button_foreground = text;
+        theme.colors.button_hover = canvas;
+        theme.colors.popover = canvas;
+        theme.colors.popover_foreground = text;
+
+        theme.colors.title_bar = chrome;
+        theme.colors.status_bar = chrome;
+        theme.colors.tab_bar = canvas;
+        theme.colors.tab = canvas;
+        theme.colors.tab_active = chrome;
+        theme.colors.tab_foreground = muted;
+        theme.colors.tab_active_foreground = text;
+
+        theme.colors.sidebar = chrome;
+        theme.colors.sidebar_foreground = text;
+        theme.colors.list = canvas;
+        theme.colors.list_hover = chrome;
+        theme.colors.list_active = chrome;
+        theme.colors.scrollbar = chrome;
+        theme.colors.scrollbar_thumb = muted;
+        theme.colors.scrollbar_thumb_hover = text;
+        theme.colors.selection = focus_blue;
+    });
+}
 
 pub fn run() {
     application()
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx| {
         gpui_kit::init(cx);
-        Theme::change(ThemeMode::Light, None, cx);
-        // Keep GPUI Kit's built-in controls on the same Action Blue and
-        // neutral surfaces as the application-owned shell.
-        Theme::update(cx, |theme| {
-            theme.colors.primary = rgb(0x0066cc).into();
-            theme.colors.primary_hover = rgb(0x0071e3).into();
-            theme.colors.primary_active = rgb(0x0066cc).into();
-            theme.colors.primary_foreground = rgb(0xffffff).into();
-            theme.colors.button_primary = rgb(0x0066cc).into();
-            theme.colors.button_primary_hover = rgb(0x0071e3).into();
-            theme.colors.button_primary_active = rgb(0x0066cc).into();
-            theme.colors.button_primary_foreground = rgb(0xffffff).into();
-            theme.colors.link = rgb(0x0066cc).into();
-            theme.colors.ring = rgb(0x0071e3).into();
-            theme.colors.background = rgb(0xffffff).into();
-            theme.colors.foreground = rgb(0x1d1d1f).into();
-            theme.colors.border = rgb(0xe0e0e0).into();
-            theme.colors.muted_foreground = rgb(0x7a7a7a).into();
-        });
+        let dark_mode = load_theme_preference();
+        apply_lucent_theme(dark_mode, cx);
         cx.bind_keys([
             KeyBinding::new("ctrl-n", NewDocument, Some("Lucent")),
             KeyBinding::new("ctrl-o", OpenDocument, Some("Lucent")),
             KeyBinding::new("ctrl-s", SaveDocument, Some("Lucent")),
+            KeyBinding::new("ctrl-shift-t", ToggleTheme, Some("Lucent")),
         ]);
 
         let opening = cx.open_window(
@@ -71,20 +202,22 @@ pub fn run() {
                     cx,
                 )),
                 window_min_size: Some(size(px(960.), px(620.))),
-                // Use a solid native window surface. The editor's own surfaces
-                // provide all visual hierarchy without translucent chrome.
+                is_movable: true,
+                is_resizable: true,
+                is_minimizable: true,
+                // The Windows caption is hidden. LUCENT reveals a compact custom
+                // caption on top-edge hover and registers native Windows hit zones
+                // for drag, minimize, maximize and close.
                 window_background: WindowBackgroundAppearance::Opaque,
                 app_id: Some("com.lucent.editor".into()),
-                // Keep the genuine Windows caption controls and hit-testing.
-                // Do not draw a fake titlebar over the native control area.
                 titlebar: Some(TitlebarOptions {
                     title: Some("LUCENT".into()),
-                    appears_transparent: false,
+                    appears_transparent: cfg!(target_os = "windows"),
                     traffic_light_position: None,
                 }),
                 ..Default::default()
             },
-            |window, cx| cx.new(|cx| LucentApp::new(window, cx)),
+            |window, cx| cx.new(|cx| LucentApp::new(window, cx, dark_mode)),
         );
 
         cx.spawn(async move |cx| {
@@ -135,6 +268,8 @@ struct LucentApp {
     active_tab: usize,
     untitled_counter: usize,
     message: String,
+    dark_mode: bool,
+    caption_revealed: bool,
 }
 
 impl LucentApp {
@@ -235,12 +370,14 @@ impl LucentApp {
         })
     }
 
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(window: &mut Window, cx: &mut Context<Self>, dark_mode: bool) -> Self {
         let mut app = Self {
             tabs: Vec::new(),
             active_tab: 0,
             untitled_counter: 0,
             message: "Ready".into(),
+            dark_mode,
+            caption_revealed: false,
         };
         app.create_text_tab(
             NewTextDocument {
@@ -344,6 +481,18 @@ impl LucentApp {
         );
         self.message = format!("Created {}", self.tabs[self.active_tab].name);
         self.focus_editor(window, cx);
+        cx.notify();
+    }
+
+    fn toggle_theme(&mut self, cx: &mut Context<Self>) {
+        self.dark_mode = !self.dark_mode;
+        apply_lucent_theme(self.dark_mode, cx);
+        save_theme_preference(self.dark_mode);
+        self.message = if self.dark_mode {
+            "Dark theme enabled".into()
+        } else {
+            "Light theme enabled".into()
+        };
         cx.notify();
     }
 
@@ -638,7 +787,12 @@ impl LucentApp {
 
 impl Render for LucentApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(self.dark_mode);
         let active_index = self.active_index().unwrap_or(0);
+        let active_name = self
+            .active_document()
+            .map(|tab| tab.name.clone())
+            .unwrap_or_else(|| "Untitled".into());
         let dirty = self.is_dirty(cx);
         let encoding = self
             .active_document()
@@ -677,19 +831,140 @@ impl Render for LucentApp {
                         div()
                             .size(px(6.))
                             .rounded_full()
-                            .bg(rgb(if dirty { ACCENT } else { MUTED })),
+                            .bg(rgb(if dirty { colors.accent } else { colors.muted })),
                     )
             })
             .collect::<Vec<_>>();
+
+        let caption_overlay = if cfg!(target_os = "windows") {
+            div()
+                .id("caption-reveal")
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .h(if self.caption_revealed { px(36.) } else { px(6.) })
+                .on_hover(cx.listener(|this, hovered, _window, cx| {
+                    let revealed = *hovered;
+                    if this.caption_revealed != revealed {
+                        this.caption_revealed = revealed;
+                        cx.notify();
+                    }
+                }))
+                .when(self.caption_revealed, |bar| {
+                    bar.bg(rgb(colors.canvas))
+                        .border_b_1()
+                        .border_color(rgb(colors.hairline))
+                        .child(
+                            div()
+                                .w_full()
+                                .h(px(36.))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .px(px(12.))
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(9.))
+                                        .window_control_area(WindowControlArea::Drag)
+                                        .child(
+                                            div()
+                                                .size(px(20.))
+                                                .rounded_md()
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .bg(rgb(colors.accent))
+                                                .text_color(rgb(0xffffff))
+                                                .text_size(px(12.))
+                                                .child("L"),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_color(rgb(colors.text))
+                                                .text_size(px(12.))
+                                                .child("LUCENT"),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_color(rgb(colors.muted))
+                                                .text_size(px(11.))
+                                                .child(SharedString::from(active_name.clone())),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .flex_1()
+                                        .window_control_area(WindowControlArea::Drag),
+                                )
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .flex()
+                                        .items_center()
+                                        .child(
+                                            div()
+                                                .id("caption-minimize")
+                                                .size(size(px(46.), px(36.)))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .text_color(rgb(colors.text))
+                                                .text_size(px(16.))
+                                                .window_control_area(WindowControlArea::Min)
+                                                .hover(|style| style.bg(rgb(colors.control_hover)))
+                                                .child("−"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("caption-maximize")
+                                                .size(size(px(46.), px(36.)))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .text_color(rgb(colors.text))
+                                                .text_size(px(13.))
+                                                .window_control_area(WindowControlArea::Max)
+                                                .hover(|style| style.bg(rgb(colors.control_hover)))
+                                                .child("□"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("caption-close")
+                                                .size(size(px(46.), px(36.)))
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .text_color(rgb(colors.text))
+                                                .text_size(px(17.))
+                                                .window_control_area(WindowControlArea::Close)
+                                                .hover(|style| {
+                                                    style
+                                                        .bg(rgb(0xc42b1c))
+                                                        .text_color(rgb(0xffffff))
+                                                })
+                                                .child("×"),
+                                        ),
+                                ),
+                        )
+                })
+        } else {
+            div()
+        };
 
         div()
             .id("lucent-root")
             .key_context("Lucent")
             .size_full()
+            .relative()
             .flex()
             .flex_col()
-            .bg(rgb(PARCHMENT))
-            .text_color(rgb(TEXT))
+            .bg(rgb(colors.chrome))
+            .text_color(rgb(colors.text))
             .font_family("Segoe UI Variable")
             .text_size(px(13.))
             .on_action(cx.listener(|this, _: &SaveDocument, window, cx| {
@@ -701,17 +976,17 @@ impl Render for LucentApp {
             .on_action(cx.listener(|this, _: &NewDocument, window, cx| {
                 this.new_document(window, cx)
             }))
+            .on_action(cx.listener(|this, _: &ToggleTheme, _window, cx| {
+                this.toggle_theme(cx)
+            }))
             .child(
-                // One compact document strip replaces the separate identity,
-                // command and tab bars. The native Windows caption remains the
-                // only application title bar.
                 TabBar::new("document-tabs")
                     .underline()
                     .w_full()
                     .h(px(44.))
-                    .bg(rgb(CANVAS))
+                    .bg(rgb(colors.canvas))
                     .border_b_1()
-                    .border_color(rgb(HAIRLINE))
+                    .border_color(rgb(colors.hairline))
                     .children(tabs)
                     .selected_index(active_index)
                     .on_click(cx.listener(|this, index, window, cx| {
@@ -760,6 +1035,15 @@ impl Render for LucentApp {
                                     })),
                             )
                             .child(
+                                Button::new("theme-toggle")
+                                    .label(if self.dark_mode { "Light" } else { "Dark" })
+                                    .ghost()
+                                    .compact()
+                                    .on_click(cx.listener(|this, _event, _window, cx| {
+                                        this.toggle_theme(cx);
+                                    })),
+                            )
+                            .child(
                                 Button::new("close-active-tab")
                                     .label("×")
                                     .ghost()
@@ -776,7 +1060,7 @@ impl Render for LucentApp {
                 div()
                     .id("editor-scroll")
                     .flex_1()
-                    .bg(rgb(EDITOR_BG))
+                    .bg(rgb(colors.editor_bg))
                     .child(editor_surface),
             )
             .child(
@@ -785,9 +1069,13 @@ impl Render for LucentApp {
                     .right(encoding)
                     .right(eol)
                     .right(if dirty { "Modified" } else { "Saved" })
-                    .bg(rgb(PARCHMENT))
-                    .text_color(rgb(MUTED)),
+                    .bg(rgb(colors.chrome))
+                    .text_color(rgb(colors.muted)),
             )
+            // This overlay is only six pixels tall while idle. Moving the pointer
+            // to the very top edge reveals the custom caption; leaving it hides it.
+            // The controls register native hit-test zones with the Windows backend.
+            .child(caption_overlay)
     }
 }
 
@@ -826,5 +1114,16 @@ mod language_detection_tests {
         );
         assert_eq!(LucentApp::editor_language(Some(Path::new("README"))), None);
         assert_eq!(LucentApp::editor_language(None), None);
+    }
+}
+
+    #[test]
+    fn dark_palette_uses_the_defined_near_black_surfaces_and_link_blue() {
+        let palette = super::palette(true);
+        assert_eq!(palette.chrome, 0x272729);
+        assert_eq!(palette.canvas, 0x2a2a2c);
+        assert_eq!(palette.editor_bg, 0x252527);
+        assert_eq!(palette.link_accent, 0x2997ff);
+        assert_eq!(palette.accent, 0x0066cc);
     }
 }
