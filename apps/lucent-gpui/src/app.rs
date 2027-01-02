@@ -1905,8 +1905,10 @@ mod language_detection_tests {
         let model = Rc::new(RefCell::new(learned));
         let enabled = Rc::new(Cell::new(true));
         let dirty = Rc::new(Cell::new(false));
+        let profile = Rc::new(RefCell::new(None));
         let provider = super::LocalPredictorProvider::new(
             model.clone(),
+            profile,
             enabled,
             dirty.clone(),
         );
